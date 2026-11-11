@@ -71,7 +71,7 @@ test('client abort mid-stream does not crash the /api/chat proxy', async (t) => 
 test('aborted stream records an estimated usage instead of nothing', async () => {
   const recorded = [];
   const encoder = new TextEncoder();
-  const ctx = { DOMException, TextDecoder, confirmPeakPricing: () => true, DEEPSEEK_ENDPOINT: '/api/chat',
+  const ctx = { DOMException, TextDecoder, confirmPeakPricing: () => true, DEEPSEEK_ENDPOINT: '/api/chat', AbortController, setTimeout, clearTimeout,
     NovelGenerationPlanning: planning,
     recordUsage: (usage, model, meta) => recorded.push({ usage, model, meta }),
     fetch: async () => new Response(new ReadableStream({

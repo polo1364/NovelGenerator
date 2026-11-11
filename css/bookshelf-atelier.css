@@ -133,7 +133,7 @@ body.library-open #status { pointer-events: none; }
 #bookDetail .book-detail-title { color: #29251e; line-height: 1.6; }
 #bookDetail .book-detail-meta, #bookDetail .book-detail-preview { color: #655a48; }
 #bookDetail .book-detail-close { min-width: 44px; min-height: 44px; }
-body.library-open #editModal { z-index: 3600; transition: opacity 160ms ease; }
+body.library-open #editModal { z-index: var(--z-modal, 4100); transition: opacity 160ms ease; }
 @media (hover: hover) and (pointer: fine) {
   .shelf-book:hover .book-object { transform: translateY(-6px) rotate(-2deg); }
   .shelf-book:hover .book-object:not(.metal-none) .cover-shine::after { animation: shelf-foil 450ms ease-out; }

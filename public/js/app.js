@@ -80,7 +80,14 @@
         navigator.serviceWorker.addEventListener('controllerchange', () => {
           if (swRefreshing) return;
           swRefreshing = true;
-          window.location.reload();
+          // 生成進行中不重整（會丟掉串流中的章節），等生成結束再套用新版
+          const reloadWhenIdle = () => {
+            const busy = (typeof isGenerationBusy === 'function' && isGenerationBusy())
+              || document.body.classList.contains('is-generating');
+            if (busy) { setTimeout(reloadWhenIdle, 3000); return; }
+            window.location.reload();
+          };
+          reloadWhenIdle();
         });
 
         function promptSwUpdate(reg) {
@@ -1010,14 +1017,47 @@
           Object.assign(requestBody, samplingProfile);
         }
 
-        const response = await fetch(DEEPSEEK_ENDPOINT, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json'
-          },
-          body: JSON.stringify(requestBody),
-          signal: signal || undefined
-        });
+        // 逾時保護：上游掛住不送資料時主動中斷，不讓畫面永遠停在「生成中」。
+        // 自己的 controller 會跟著呼叫端的 signal（停止生成）一起中止。
+        const STREAM_CONNECT_TIMEOUT_MS = 90 * 1000;   // 串流：等回應開頭
+        const STREAM_IDLE_TIMEOUT_MS = 90 * 1000;      // 串流：連續沒有任何資料
+        const NON_STREAM_TIMEOUT_MS = 240 * 1000;      // 非串流：等完整回應
+        const netController = new AbortController();
+        let netTimedOut = false;
+        let netTimer = null;
+        const forwardAbort = () => netController.abort();
+        if (signal) {
+          if (signal.aborted) netController.abort();
+          else signal.addEventListener('abort', forwardAbort, { once: true });
+        }
+        const armNetTimeout = (ms) => {
+          clearTimeout(netTimer);
+          netTimer = setTimeout(() => { netTimedOut = true; netController.abort(); }, ms);
+        };
+        const disarmNetTimeout = () => {
+          clearTimeout(netTimer);
+          if (signal) signal.removeEventListener('abort', forwardAbort);
+        };
+        const asTimeoutError = (err) => netTimedOut
+          ? Object.assign(new Error('連線逾時（timeout）：AI 服務太久沒有回應'), { code: 'API_TIMEOUT' })
+          : err;
+
+        // 串流：等回應開頭；非串流：等整個回應
+        armNetTimeout(useStream ? STREAM_CONNECT_TIMEOUT_MS : NON_STREAM_TIMEOUT_MS);
+        let response;
+        try {
+          response = await fetch(DEEPSEEK_ENDPOINT, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json'
+            },
+            body: JSON.stringify(requestBody),
+            signal: netController.signal
+          });
+        } catch (err) {
+          disarmNetTimeout();
+          throw asTimeoutError(err);
+        }
 
         // 非串流模式
         if (!useStream) {
@@ -1025,8 +1065,12 @@
           try {
             data = await response.json();
           } catch (e) {
+            disarmNetTimeout();
+            if (netTimedOut) throw asTimeoutError(e);
+            if (e && e.name === 'AbortError') throw e;
             throw Object.assign(new Error(`HTTP ${response.status}：無法解析回應`), { status: response.status, code: 'API_JSON' });
           }
+          disarmNetTimeout();
           if (!response.ok || data.error) {
             const rawMsg = (data && data.error && (data.error.message || data.error)) || `HTTP ${response.status}`;
             throw Object.assign(new Error(friendlyApiError(response.status, typeof rawMsg === 'string' ? rawMsg : JSON.stringify(rawMsg))), { status: response.status });
@@ -1048,6 +1092,7 @@
             const errData = await response.json();
             errMsg = (errData && errData.error && (errData.error.message || errData.error)) || errMsg;
           } catch (e) {}
+          disarmNetTimeout();
           throw new Error(friendlyApiError(response.status, typeof errMsg === 'string' ? errMsg : JSON.stringify(errMsg)));
         }
 
@@ -1083,6 +1128,8 @@
 
         try {
           while (true) {
+            // 每讀一次重設計時：連續這麼久沒有任何資料才算逾時
+            armNetTimeout(STREAM_IDLE_TIMEOUT_MS);
             const { done, value } = await reader.read();
             if (done) break;
             buffer += decoder.decode(value, { stream: true });
@@ -1098,8 +1145,10 @@
               completion_tokens: Math.ceil(fullText.length / 1.5)
             }, usedModel, { estimated: !usage });
           }
-          throw err;
+          disarmNetTimeout();
+          throw asTimeoutError(err);
         }
+        disarmNetTimeout();
         // 串流結束：flush 解碼器殘留位元組並處理最後一行
         buffer += decoder.decode();
         if (buffer) processLine(buffer);
@@ -7650,10 +7699,14 @@ ${n}
 
         // 通過設定驗證後才清空目前作品，避免無效點擊讓既有故事消失
         hideStatus();
+        // 舊稿若還沒進書櫃，先自動保留一份再清空，避免重新生成時整本消失
+        const shelvedOldStory = !generatingNextVolume && shelveUnsavedStory('開始新的生成前自動保留');
         resultDiv.textContent = '';
         chapterNavContainer.classList.remove('show');
         chapterMatches = [];
         localStorage.removeItem('savedStory');
+        localStorage.removeItem('savedStoryAt');
+        if (shelvedOldStory) showStatus('info', '📚 原本的作品尚未存書，已自動保留到書櫃（標籤「自動保留」）');
         if (!generatingNextVolume) clearStoryStateLedger();
         latestStory = '';
         // 全新故事（非系列接續下一集）才清空 series 狀態
@@ -7970,7 +8023,7 @@ ${shouldGenerateChapterByChapter ? '\n⚠️ 本次僅需創作第1章，後續�
             diversityMode: getDiversityMode(),
             maxTokens: tokensForChapterWords(lengthPlan.wordsPerChapter),
             // 生成中途換書／清除時不可再覆蓋畫面
-            onChunk: (full) => { if (generationRevision === storyStateRevision) setResultStreaming(full); },
+            onChunk: (full) => { if (generationRevision === storyStateRevision) { setResultStreaming(full); saveStreamingDraft(full); } },
             onComplete: ({ finishReason }) => { finishReasonMeta = finishReason; }
           });
           // 等待期間已換書或清除工作區：結果屬於舊作品，不可寫回
@@ -8568,7 +8621,7 @@ ${continueWordReq}
             taskType: 'continuation',
             diversityMode: getDiversityMode(),
             maxTokens: tokensForChapterWords(lengthPlan.wordsPerChapter),
-            onChunk: (full) => { if (generationRevision === storyStateRevision) setResultStreaming(baseStory + separator + full); },
+            onChunk: (full) => { if (generationRevision === storyStateRevision) { setResultStreaming(baseStory + separator + full); saveStreamingDraft(baseStory + separator + full); } },
             onComplete: ({ finishReason }) => { contFinishReason = finishReason; }
           })).trim();
           // 等待期間已換書或清除工作區：續寫屬於舊作品，不可寫回
@@ -9035,7 +9088,11 @@ ${continueWordReq}
         latestStory = (vol && vol.content) || '';
         resultDiv.textContent = latestStory;
         restoreContinuityReport();
-        try { localStorage.setItem('savedStory', latestStory); } catch (e) {}
+        {
+          const savedAt = new Date().toISOString();
+          saveStoryToDB(latestStory, savedAt);
+          writeStoryFastCopy(latestStory, savedAt);
+        }
         updateWordCount(latestStory);
         parseAndShowChapters(latestStory);
         const has = !!latestStory;
@@ -9875,24 +9932,35 @@ ${continueWordReq}
 
       // ==================== 故事持久化（IndexedDB + localStorage 後備）====================
       // 將目前故事存入 IndexedDB（容量大，避免 localStorage 上限）
-      function saveStoryToDB(text) {
+      let storySaveFailureShown = false;
+      function reportStorySaveFailure(err) {
+        console.warn('故事寫入 IndexedDB 失敗：', err);
+        if (storySaveFailureShown) return;
+        storySaveFailureShown = true;
+        showStatus('error', '⚠️ 稿件無法寫入瀏覽器儲存空間（可能已滿）。請立即用「下載小說」另存一份，以免遺失。');
+      }
+
+      function saveStoryToDB(text, savedAt) {
         if (!db) return;
         try {
           const tx = db.transaction([STORY_STORE_NAME], 'readwrite');
-          tx.objectStore(STORY_STORE_NAME).put({ id: 'current_story', text: text, savedAt: new Date().toISOString() });
+          tx.oncomplete = () => { storySaveFailureShown = false; };
+          tx.onerror = () => reportStorySaveFailure(tx.error);
+          tx.onabort = () => reportStorySaveFailure(tx.error);
+          tx.objectStore(STORY_STORE_NAME).put({ id: 'current_story', text: text, savedAt: savedAt || new Date().toISOString() });
         } catch (e) {
-          console.warn('故事寫入 IndexedDB 失敗：', e);
+          reportStorySaveFailure(e);
         }
       }
 
-      // 從 IndexedDB 載入故事
-      function loadStoryFromDB() {
+      // 從 IndexedDB 載入故事紀錄（{ text, savedAt }）
+      function loadStoryRecordFromDB() {
         return new Promise((resolve) => {
           if (!db) { resolve(null); return; }
           try {
             const tx = db.transaction([STORY_STORE_NAME], 'readonly');
             const req = tx.objectStore(STORY_STORE_NAME).get('current_story');
-            req.onsuccess = () => resolve(req.result ? req.result.text : null);
+            req.onsuccess = () => resolve(req.result || null);
             req.onerror = () => resolve(null);
           } catch (e) {
             resolve(null);
@@ -9900,16 +9968,43 @@ ${continueWordReq}
         });
       }
 
-      // 同時寫入 localStorage（快速載入用）與 IndexedDB（durable）
-      function persistStory(text) {
-        // IndexedDB：主要的耐久儲存，容量大
-        saveStoryToDB(text);
-        // localStorage：快速載入用；過大時可能失敗，失敗不影響 IndexedDB
+      // localStorage 的快速載入副本；寫不進去就整個移除，
+      // 避免留下舊版正文，在下次開啟時蓋過 IndexedDB 裡的新版
+      function writeStoryFastCopy(text, savedAt) {
         try {
           localStorage.setItem('savedStory', text);
+          localStorage.setItem('savedStoryAt', savedAt);
+          return true;
         } catch (e) {
           console.warn('故事過長，localStorage 已略過（IndexedDB 仍會保留）');
+          try {
+            localStorage.removeItem('savedStory');
+            localStorage.removeItem('savedStoryAt');
+          } catch (_) {}
+          return false;
         }
+      }
+
+      // 串流中的草稿：定期只寫入 IndexedDB，分頁被關閉或當機時不致整章遺失
+      let streamDraftText = '';
+      let streamDraftSavedAt = 0;
+      function saveStreamingDraft(text, force) {
+        if (!text) return;
+        streamDraftText = text;
+        const now = Date.now();
+        if (!force && now - streamDraftSavedAt < 5000) return;
+        streamDraftSavedAt = now;
+        saveStoryToDB(text);
+      }
+
+      // 同時寫入 localStorage（快速載入用）與 IndexedDB（durable）
+      function persistStory(text) {
+        const savedAt = new Date().toISOString();
+        streamDraftText = '';
+        // IndexedDB：主要的耐久儲存，容量大
+        saveStoryToDB(text, savedAt);
+        // localStorage：快速載入用；過大時可能失敗，失敗不影響 IndexedDB
+        writeStoryFastCopy(text, savedAt);
         // 系列：唯一同步點 — 把目前內容寫回作用中的集（見錯誤8）
         if (storySeries && Array.isArray(storySeries.volumes)) {
           const vol = storySeries.volumes[storySeries.activeVolumeIndex];
@@ -9958,35 +10053,53 @@ ${continueWordReq}
             return;
           }
           
-          const transaction = db.transaction([STORE_NAME], 'readwrite');
-          const store = transaction.objectStore(STORE_NAME);
-          
-          // 先清空再寫入
-          const clearRequest = store.clear();
-          
-          clearRequest.onsuccess = () => {
-            let addedCount = 0;
-            bookmarks.forEach(bm => {
-              const addRequest = store.add(bm);
-              addRequest.onsuccess = () => addedCount++;
-            });
-            
+          // 逐筆寫入，只刪除「本分頁先前有、現在被移除」的書；
+          // 不再整個清空重寫，其他分頁剛存入的書才不會被舊快取抹掉
+          let settled = false;
+          const finish = (ok, err) => {
+            if (settled) return;
+            settled = true;
+            if (!ok) console.error('IndexedDB 儲存失敗', err || '');
+            resolve(ok);
+          };
+          let transaction = null;
+          try {
+            transaction = db.transaction([STORE_NAME], 'readwrite');
+            const store = transaction.objectStore(STORE_NAME);
+            const nextIds = new Set(bookmarks.map(bm => bm.id));
             transaction.oncomplete = () => {
-              console.log(`IndexedDB 儲存完成，共 ${addedCount} 個書籤`);
-              resolve(true);
+              persistedBookmarkIds = nextIds;
+              console.log(`IndexedDB 儲存完成，共 ${bookmarks.length} 個書籤`);
+              finish(true);
             };
-            
-            transaction.onerror = () => {
-              console.error('IndexedDB 儲存失敗');
-              resolve(false);
-            };
-          };
-          
-          clearRequest.onerror = () => {
-            resolve(false);
-          };
+            transaction.onerror = () => finish(false, transaction.error);
+            transaction.onabort = () => finish(false, transaction.error);
+            bookmarks.forEach(bm => store.put(bm));
+            persistedBookmarkIds.forEach(id => { if (!nextIds.has(id)) store.delete(id); });
+          } catch (e) {
+            // 例如某筆缺 id：整批取消，不留下只寫一半的書櫃
+            try { if (transaction) transaction.abort(); } catch (_) {}
+            finish(false, e);
+          }
         });
       }
+
+      // 本分頁已知存在於 IndexedDB 的書籤 id（用來判斷哪些是「這個分頁刪掉的」）
+      let persistedBookmarkIds = new Set();
+
+      // 跨分頁同步：其他分頁改動書櫃後，這裡重新讀取，避免拿舊快取覆寫
+      let bookmarksChannel = null;
+      try {
+        if (typeof BroadcastChannel === 'function') {
+          bookmarksChannel = new BroadcastChannel('novel-workshop-bookmarks');
+          bookmarksChannel.onmessage = async () => {
+            if (!useIndexedDB || !db) return;
+            bookmarksCache = await loadBookmarksFromDB();
+            persistedBookmarkIds = new Set(bookmarksCache.map(bm => bm.id));
+            try { renderBookmarks(); } catch (e) {}
+          };
+        }
+      } catch (e) { bookmarksChannel = null; }
 
       // 相容層：優先使用 IndexedDB，備用 localStorage
       let bookmarksCache = [];
@@ -10001,9 +10114,14 @@ ${continueWordReq}
         
         if (useIndexedDB && db) {
           saveBookmarksToDB(bookmarks).then(success => {
-            if (!success) {
-              console.warn('IndexedDB 儲存失敗，嘗試 localStorage');
-              saveToLocalStorage(bookmarks);
+            if (success) {
+              try { if (bookmarksChannel) bookmarksChannel.postMessage('changed'); } catch (e) {}
+              return;
+            }
+            console.warn('IndexedDB 儲存失敗，嘗試 localStorage');
+            // 寫入是非同步的，呼叫端可能已顯示「已儲存」；兩邊都失敗時要明確告知
+            if (!saveToLocalStorage(bookmarks)) {
+              showStatus('error', '⚠️ 書櫃無法寫入瀏覽器儲存空間（可能已滿），這次變更尚未保存。請先匯出備份再清理空間。');
             }
           });
           return true;
@@ -10046,7 +10164,10 @@ ${continueWordReq}
         if (useIndexedDB) {
           // 從 IndexedDB 載入
           bookmarksCache = await loadBookmarksFromDB();
-          
+          persistedBookmarkIds = new Set(bookmarksCache.map(bm => bm.id));
+          // 請瀏覽器把本站資料列為「持久」，降低空間不足時被自動清除的機會
+          try { navigator.storage?.persist?.().catch(() => {}); } catch (e) {}
+
           // 如果 IndexedDB 是空的，嘗試從 localStorage 遷移
           if (bookmarksCache.length === 0) {
             const localData = loadFromLocalStorage();
@@ -10068,9 +10189,17 @@ ${continueWordReq}
         }
         
         // 若 localStorage 沒有故事（可能因過長而未存成功），改從 IndexedDB 還原
-        if (!latestStory && useIndexedDB) {
-          const dbStory = ((await loadStoryFromDB()) || '').replace(/\uFFFD/g, '');
-          if (dbStory) {
+        // \u53E6\u5916\uFF1AIndexedDB \u7684\u7248\u672C\u8F03\u65B0\uFF08\u4F8B\u5982\u751F\u6210\u9014\u4E2D\u95DC\u9589\u5206\u9801\u7559\u4E0B\u7684\u8349\u7A3F\uFF09\u6642\uFF0C\u4E5F\u4EE5 IndexedDB \u70BA\u6E96
+        if (useIndexedDB) {
+          const dbRecord = await loadStoryRecordFromDB();
+          const dbStory = ((dbRecord && dbRecord.text) || '').replace(/\uFFFD/g, '');
+          let fastCopy = null, fastCopyAt = '';
+          try {
+            fastCopy = localStorage.getItem('savedStory');
+            fastCopyAt = localStorage.getItem('savedStoryAt') || '';
+          } catch (e) {}
+          const dbIsNewer = !!(fastCopyAt && dbRecord && dbRecord.savedAt && dbRecord.savedAt > fastCopyAt);
+          if (dbStory && dbStory !== latestStory && (!fastCopy || dbIsNewer)) {
             latestStory = dbStory;
             resultDiv.textContent = dbStory;
             restoreContinuityReport();
@@ -10250,8 +10379,11 @@ ${continueWordReq}
           const activeVol = storySeries.volumes[storySeries.activeVolumeIndex];
           latestStory = (activeVol && activeVol.content) || '';
           resultDiv.textContent = latestStory;
-          try { localStorage.setItem('savedStory', latestStory); } catch (e) {}
-          saveStoryToDB(latestStory);
+          {
+            const savedAt = new Date().toISOString();
+            saveStoryToDB(latestStory, savedAt);
+            writeStoryFastCopy(latestStory, savedAt);
+          }
           const has = !!latestStory;
           downloadBtn.disabled = !has;
           continueBtn.disabled = !has;
@@ -10801,6 +10933,28 @@ ${continueWordReq}
         else if (m && m.classList.contains('open')) closeBookshelf();
       });
 
+      // 目前作品若不在書櫃裡，自動存一份（開始新的生成會清空正文，先留底）
+      // 回傳是否真的新增了一本
+      function shelveUnsavedStory(reason) {
+        if (!latestStory || latestStory.trim() === '') return false;
+        // 多集系列本來就會隨進度自動存書
+        if (storySeries && storySeries.totalVolumes > 1) return false;
+        const bookmarks = loadBookmarks();
+        if (bookmarks.some(bm => bm && bm.content === latestStory)) return false;
+        let title = latestStory.trim().replace(/\s+/g, ' ').substring(0, 50);
+        if (title.length < latestStory.trim().length) title += '...';
+        bookmarks.push({
+          id: Date.now(),
+          title,
+          content: latestStory,
+          tags: ['自動保留'],
+          notes: reason || '',
+        });
+        saveBookmarks(bookmarks);
+        try { renderBookmarks(); } catch (e) {}
+        return true;
+      }
+
       // 新增書籤
       addBookmarkBtn.addEventListener('click', () => {
         if (!latestStory || latestStory.trim() === '') {
@@ -10884,20 +11038,67 @@ ${continueWordReq}
       // 匯出書籤
       exportBookmarksBtn.addEventListener('click', () => {
         const bookmarks = loadBookmarks();
-        if (bookmarks.length === 0) {
+        if (bookmarks.length === 0 && !latestStory) {
           showStatus('error', '沒有書籤可匯出');
           return;
         }
-        const dataStr = JSON.stringify(bookmarks, null, 2);
+        // 完整備份：書櫃之外，一併帶上目前稿件、設定、系列分集與故事狀態表
+        const workspace = {};
+        BACKUP_WORKSPACE_KEYS.forEach(key => {
+          try {
+            const value = localStorage.getItem(key);
+            if (value !== null) workspace[key] = value;
+          } catch (e) {}
+        });
+        const backup = {
+          format: BACKUP_FORMAT,
+          version: 1,
+          exportedAt: new Date().toISOString(),
+          bookmarks,
+          currentStory: latestStory || '',
+          workspace,
+        };
+        const dataStr = JSON.stringify(backup, null, 2);
         const blob = new Blob([dataStr], { type: 'application/json' });
         const url = URL.createObjectURL(blob);
         const link = document.createElement('a');
         link.href = url;
-        link.download = `小說書籤_${new Date().toISOString().split('T')[0]}.json`;
+        link.download = `小說工坊備份_${new Date().toISOString().split('T')[0]}.json`;
         link.click();
         URL.revokeObjectURL(url);
-        showStatus('success', '書籤已匯出');
+        showStatus('success', `已匯出完整備份（書櫃 ${bookmarks.length} 本＋目前稿件與設定）`);
       });
+
+      const BACKUP_FORMAT = 'novel-workshop-backup';
+      const BACKUP_WORKSPACE_KEYS = ['novelGeneratorSettings', 'storySeries', STORY_STATE_STORAGE_KEY, NAME_POOL_STORAGE_KEY];
+
+      // 還原完整備份中的「目前稿件／設定／系列／狀態表」；書櫃已由呼叫端合併
+      async function restoreWorkspaceFromBackup(backup) {
+        const story = typeof backup.currentStory === 'string' ? backup.currentStory : '';
+        const workspace = (backup.workspace && typeof backup.workspace === 'object') ? backup.workspace : {};
+        const keys = BACKUP_WORKSPACE_KEYS.filter(key => typeof workspace[key] === 'string');
+        if (!story && keys.length === 0) return;
+        if (isGenerationBusy()) {
+          showStatus('warning', '書櫃已匯入；生成進行中，未還原備份裡的目前稿件與設定');
+          return;
+        }
+        if (!confirm('這份備份另外包含「目前稿件、故事設定、系列分集與故事狀態表」。\n\n要一併還原嗎？會取代目前畫面上的稿件與設定（現有稿件若尚未存書，會先自動保留到書櫃），完成後重新整理頁面。\n\n按「取消」則只匯入書櫃。')) return;
+        shelveUnsavedStory('還原備份前自動保留');
+        BACKUP_WORKSPACE_KEYS.forEach(key => {
+          try {
+            if (typeof workspace[key] === 'string') localStorage.setItem(key, workspace[key]);
+            else localStorage.removeItem(key);
+          } catch (e) { console.warn('還原備份項目失敗：', key, e); }
+        });
+        const savedAt = new Date().toISOString();
+        saveStoryToDB(story, savedAt);
+        if (story) writeStoryFastCopy(story, savedAt);
+        else { try { localStorage.removeItem('savedStory'); localStorage.removeItem('savedStoryAt'); } catch (e) {} }
+        // 同一個 store 的讀取會排在寫入之後，等它們回來就代表前面的寫入都已落地
+        await loadStoryRecordFromDB();
+        await loadBookmarksFromDB();
+        window.location.reload();
+      }
 
       // 匯入書籤
       importBookmarksBtn.addEventListener('click', () => {
@@ -10912,12 +11113,15 @@ ${continueWordReq}
         reader.onload = (event) => {
           try {
             console.log('開始匯入書籤...');
-            const imported = JSON.parse(event.target.result);
-            console.log('解析 JSON 成功，書籤數量：', imported.length);
-            
+            const parsed = JSON.parse(event.target.result);
+            // 新版完整備份是物件（bookmarks＋目前稿件與設定）；舊版匯出是單純的書籤陣列
+            const fullBackup = (parsed && !Array.isArray(parsed) && parsed.format === BACKUP_FORMAT) ? parsed : null;
+            const imported = fullBackup ? (Array.isArray(fullBackup.bookmarks) ? fullBackup.bookmarks : []) : parsed;
+
             if (!Array.isArray(imported)) throw new Error('格式錯誤：不是陣列');
-            
-            if (imported.length === 0) {
+            console.log('解析 JSON 成功，書籤數量：', imported.length);
+
+            if (imported.length === 0 && !fullBackup) {
               showStatus('error', '匯入失敗：檔案中沒有書籤');
               return;
             }
@@ -10969,10 +11173,11 @@ ${continueWordReq}
               }
             } else if (skipped > 0) {
               showStatus('warning', `所有 ${skipped} 筆書籤都已存在，沒有新增`);
-            } else {
+            } else if (!fullBackup) {
               showStatus('error', '匯入失敗：檔案中沒有有效的書籤（需要有 content 欄位）');
             }
-            
+            if (fullBackup) restoreWorkspaceFromBackup(fullBackup);
+
             // 強制重新渲染
             setTimeout(() => {
               renderBookmarks();
@@ -12011,9 +12216,15 @@ ${continueWordReq}
       });
 
       // 頁面離開時儲存進度
-      window.addEventListener('beforeunload', () => {
+      window.addEventListener('beforeunload', (e) => {
         if (isSpeaking || currentSegmentIndex > 0) {
           saveSpeechProgress();
+        }
+        // 生成中離開：先把串流到一半的內容存下來，並請瀏覽器跳出離開確認
+        if (document.body.classList.contains('is-generating')) {
+          if (streamDraftText) saveStreamingDraft(streamDraftText, true);
+          e.preventDefault();
+          e.returnValue = '';
         }
         stopEdgeAudio();
       });
@@ -13502,12 +13713,12 @@ ${currentOutline.slice(0, 1600)}
           const content = sections[i + 1] || '';
           if (title === '系列總覽' || title === '故事概述' || title === '核心衝突' || title === '角色弧線' || title === '核心衝突設計' || title === '本集結局') {
             html += `<div style="margin-bottom: 16px;">
-              <h4 style="color: var(--accent); margin-bottom: 8px;">📌 ${title}</h4>
-              <p style="color: var(--text); line-height: 1.6;">${content.trim().replace(/\n/g, '<br>')}</p>
+              <h4 style="color: var(--accent); margin-bottom: 8px;">📌 ${escapeHtml(title)}</h4>
+              <p style="color: var(--text); line-height: 1.6;">${escapeHtml(content.trim()).replace(/\n/g, '<br>')}</p>
             </div>`;
           } else if (title === '各章節大綱') {
             html += `<div style="margin-bottom: 16px;">
-              <h4 style="color: var(--accent); margin-bottom: 12px;">📖 ${title}</h4>`;
+              <h4 style="color: var(--accent); margin-bottom: 12px;">📖 ${escapeHtml(title)}</h4>`;
             const chapters = content.split(/第(\d+)章[：:]?\s*/).filter(s => s.trim());
             for (let j = 0; j < chapters.length; j += 2) {
               const chapterNum = chapters[j];
@@ -13517,8 +13728,8 @@ ${currentOutline.slice(0, 1600)}
                 const chapterTitle = lines[0] || '';
                 const chapterSummary = lines.slice(1).join(' ').trim();
                 html += `<div class="outline-chapter">
-                  <div class="outline-chapter-title">第 ${chapterNum} 章：${chapterTitle}</div>
-                  <div class="outline-chapter-summary">${chapterSummary}</div>
+                  <div class="outline-chapter-title">第 ${escapeHtml(chapterNum)} 章：${escapeHtml(chapterTitle)}</div>
+                  <div class="outline-chapter-summary">${escapeHtml(chapterSummary)}</div>
                 </div>`;
               }
             }
@@ -13538,15 +13749,15 @@ ${currentOutline.slice(0, 1600)}
             const volTitle = volParts[i].trim();
             const volBody = volParts[i + 1] || '';
             html += `<div class="outline-volume-block">
-              <h3 class="outline-volume-title">📚 ${volTitle}</h3>`;
+              <h3 class="outline-volume-title">📚 ${escapeHtml(volTitle)}</h3>`;
             const inner = renderOutlineSectionsHtml(volBody);
-            html += inner || `<div style="white-space: pre-wrap; line-height: 1.8;">${volBody.trim()}</div>`;
+            html += inner || `<div style="white-space: pre-wrap; line-height: 1.8;">${escapeHtml(volBody.trim())}</div>`;
             html += `</div>`;
           }
         } else {
           html = renderOutlineSectionsHtml(outline);
           if (!html) {
-            html = `<div style="white-space: pre-wrap; line-height: 1.8;">${outline}</div>`;
+            html = `<div style="white-space: pre-wrap; line-height: 1.8;">${escapeHtml(outline)}</div>`;
           }
         }
         el.innerHTML = html;
@@ -14598,7 +14809,10 @@ ${currentOutline.slice(0, 1600)}
         window.ManuscriptWorkspace?.setChapters([]);
         updateWordCount('');
         if (chapterNavContainer) chapterNavContainer.classList.remove('show');
-        try { localStorage.removeItem('savedStory'); } catch (e) {}
+        try { localStorage.removeItem('savedStory'); localStorage.removeItem('savedStoryAt'); } catch (e) {}
+        // 耐久副本也要清，否則重新整理後已清除的正文會被還原回來
+        saveStoryToDB('');
+        streamDraftText = '';
         clearStoryStateLedger();
         // 一併清除系列分集狀態
         storySeries = null;

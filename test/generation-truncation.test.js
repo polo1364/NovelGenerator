@@ -44,7 +44,7 @@ test('existing chapter heading does not advance an unfinished or explicitly cut 
 });
 test('stream EOF without terminal event is interrupted, not successful completion', async () => {
   for (const terminal of ['', 'data: [DONE]\n\n', 'data: {"choices":[{"delta":{},"finish_reason":"length"}]}\n\n']) {
-    const ctx = { DOMException, TextDecoder, confirmPeakPricing: () => true, DEEPSEEK_ENDPOINT: '/api/chat',
+    const ctx = { DOMException, TextDecoder, confirmPeakPricing: () => true, DEEPSEEK_ENDPOINT: '/api/chat', AbortController, setTimeout, clearTimeout,
       NovelGenerationPlanning: planning, recordUsage: () => {},
       fetch: async () => new Response('data: {"choices":[{"delta":{"content":"他走了。"}}]}\n\n' + terminal) };
     vm.createContext(ctx);

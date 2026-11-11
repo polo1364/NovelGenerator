@@ -1447,7 +1447,14 @@ body.speech-open .topbar{visibility:hidden;pointer-events:none}
     var style = item.style || 'general';
     var rate = item.rate != null ? item.rate : parseFloat(els.speechRate.value) || 1;
     var pitch = item.pitch != null ? item.pitch : parseFloat(els.speechPitch.value) || 1;
-    var p = EdgeTtsSpeech.synthesize({ text: text, voice: voice, style: style, rate: rate, pitch: pitch })
+    // 合成加上逾時：語音服務掛住時不會永遠停在「正在合成」
+    var synth = new Promise(function (resolve, reject) {
+      var timer = setTimeout(function () { reject(new Error('語音合成逾時')); }, SEGMENT_SYNTH_TIMEOUT_MS);
+      EdgeTtsSpeech.synthesize({ text: text, voice: voice, style: style, rate: rate, pitch: pitch })
+        .then(function (buf) { clearTimeout(timer); resolve(buf); },
+              function (err) { clearTimeout(timer); reject(err); });
+    });
+    var p = synth
       .then(function (buf) {
         var result = { buf: buf, decoded: null };
         var ctx = ensureAudioCtx();
@@ -1458,7 +1465,28 @@ body.speech-open .topbar{visibility:hidden;pointer-events:none}
         return result;
       });
     segCache[index] = p;
+    // 失敗的結果不留在快取裡，否則之後播放同一段會直接拿到同一個失敗
+    p.catch(function () { if (segCache[index] === p) delete segCache[index]; });
     return p;
+  }
+
+  var SEGMENT_SYNTH_TIMEOUT_MS = 45000;
+  var SEGMENT_MAX_RETRIES = 2;
+  var segRetryIndex = -1;
+  var segRetryCount = 0;
+
+  // 一段播完後接下一段。暫停中就只把位置往前推、不出聲；
+  // 期間若使用者跳段（session 已換）則作廢
+  function advanceAfter(index, delay, session) {
+    setTimeout(function () {
+      if (!isSpeaking || session !== edgeSession) return;
+      var next = findNextQueueIdx(index);
+      if (isPaused) {
+        if (next < speechQueue.length) { currentIdx = next; saveSpeechProgress(); }
+        return;
+      }
+      speakSegment(next);
+    }, delay);
   }
 
   function prefetchNext(index) {
@@ -1639,7 +1667,7 @@ body.speech-open .topbar{visibility:hidden;pointer-events:none}
   }
 
   function speakSegment(index) {
-    if (!isSpeaking) return;
+    if (!isSpeaking || isPaused) return;
 
     index = findNextPlayableIndex(index);
     if (index >= speechQueue.length) {
@@ -1681,6 +1709,13 @@ body.speech-open .topbar{visibility:hidden;pointer-events:none}
       els.speechProgressText.textContent = formatSegmentProgressText(index, '正在合成');
       var audio = await getSegmentAudio(index);
       if (!isSpeaking || session !== edgeSession) return;
+      segRetryIndex = -1;
+      segRetryCount = 0;
+      // 合成期間按了暫停：不出聲，音訊留在快取，按「繼續朗讀」時直接播
+      if (isPaused) {
+        els.speechProgressText.textContent = '⏸️ 已暫停';
+        return;
+      }
       delete segCache[index];
       var buf = audio.buf;
 
@@ -1692,6 +1727,12 @@ body.speech-open .topbar{visibility:hidden;pointer-events:none}
       if (ctx && audio.decoded) {
         if (ctx.state === 'suspended') { try { await ctx.resume(); } catch (e) { /* ignore */ } }
         if (!isSpeaking || session !== edgeSession) return;
+        if (isPaused) {
+          // 喚醒音訊裝置的空檔按了暫停：收回喚醒，不開始播放
+          try { ctx.suspend(); } catch (e) { /* ignore */ }
+          els.speechProgressText.textContent = '⏸️ 已暫停';
+          return;
+        }
         if (ctx.state === 'suspended') {
           isPaused = true;
           els.playPauseBtn.textContent = '▶️ 繼續朗讀';
@@ -1705,9 +1746,7 @@ body.speech-open .topbar{visibility:hidden;pointer-events:none}
         src.onended = function () {
           if (edgeSource !== src) return;
           edgeSource = null;
-          if (isSpeaking && !isPaused) {
-            setTimeout(function () { speakSegment(findNextQueueIdx(index)); }, pause);
-          }
+          if (isSpeaking) advanceAfter(index, pause, session);
         };
         els.speechProgressText.textContent = formatSegmentProgressText(index, '正在朗讀');
         try {
@@ -1724,9 +1763,7 @@ body.speech-open .topbar{visibility:hidden;pointer-events:none}
       if (!edgeAudio) edgeAudio = new Audio();
       edgeAudio.onended = function () {
         stopEdgeAudio();
-        if (isSpeaking && !isPaused) {
-          setTimeout(function () { speakSegment(findNextQueueIdx(index)); }, pause);
-        }
+        if (isSpeaking) advanceAfter(index, pause, session);
       };
       edgeAudio.onerror = function () {
         stopEdgeAudio();
@@ -1751,10 +1788,28 @@ body.speech-open .topbar{visibility:hidden;pointer-events:none}
     } catch (err) {
       if (err && err.name === 'AbortError') return;
       console.warn('Edge 朗讀失敗:', err);
-      els.speechProgressText.textContent = '第 ' + getLogicalSegmentNum(index) + ' 段合成失敗，跳過…';
-      if (isSpeaking && !isPaused) {
-        setTimeout(function () { speakSegment(findNextQueueIdx(index)); }, 200);
+      if (!isSpeaking || session !== edgeSession) return;
+      delete segCache[index];
+      segRetryCount = (segRetryIndex === index) ? segRetryCount + 1 : 1;
+      segRetryIndex = index;
+      var segNum = getLogicalSegmentNum(index);
+      if (segRetryCount <= SEGMENT_MAX_RETRIES) {
+        // 先原地重試（退避），不直接跳過
+        els.speechProgressText.textContent = '第 ' + segNum + ' 段合成失敗，重試中（' + segRetryCount + '/' + SEGMENT_MAX_RETRIES + '）…';
+        setTimeout(function () {
+          if (isSpeaking && !isPaused && session === edgeSession) speakSegment(index);
+        }, segRetryCount * 1500);
+        return;
       }
+      // 連續失敗（多半是斷網或語音服務異常）：暫停並保留進度，
+      // 不再一路跳到結尾、把朗讀進度清掉
+      segRetryIndex = -1;
+      segRetryCount = 0;
+      isPaused = true;
+      currentIdx = index;
+      saveSpeechProgress();
+      els.playPauseBtn.textContent = '▶️ 繼續朗讀';
+      els.speechProgressText.textContent = '⚠️ 第 ' + segNum + ' 段合成失敗（網路或語音服務異常），已暫停並保留進度；恢復後請點「繼續朗讀」';
     }
   }
 
@@ -3066,9 +3121,18 @@ function importRemote(text,opts){
   return importVolume(text,{filename:opts.filename,seriesTitle:opts.seriesTitle,targetSeriesId:opts.targetSeriesId,skipSync:true});
 }
 var ghPulledOnce=false;
+/* 找出遠端某本書在本機對應的系列（先比 id，再比書名），供同步判斷本機是否改過 */
+function ghFindLocal(n){
+  if(!n) return null;
+  var s=state.seriesList.find(function(x){return x.id===n.id;})
+    ||state.seriesList.find(function(x){return x.title===n.title;});
+  return s?{id:s.id,text:seriesToTxt(s)}:null;
+}
 function removeSeries(id){
   clearSeriesProgress(id);
+  var removed=state.seriesList.find(function(s){return s.id===id;});
   deleteSeries(id).then(function(){
+    if(removed&&typeof NovelGhSync!=='undefined') NovelGhSync.markDeleted(removed,sortVolumes);
     state.seriesList=state.seriesList.filter(function(s){return s.id!==id;});
     if(state.series&&state.series.id===id) showShelf();
     renderShelf();toast('已刪除');
@@ -3086,7 +3150,9 @@ function loadLibrary(skipRemotePull){
     renderShelf();
     if(skipRemotePull||ghPulledOnce||typeof NovelGhSync==='undefined') return;
     ghPulledOnce=true;
-    return NovelGhSync.pullRemote(importRemote,sortVolumes).then(function(n){
+    var pullConflicts=[];
+    return NovelGhSync.pullRemote(importRemote,sortVolumes,{findLocal:ghFindLocal,conflicts:pullConflicts}).then(function(n){
+      if(pullConflicts.length) toast('⚠️ '+pullConflicts.length+' 本在 GitHub 上有新版，但本機有未上傳的修改，未自動取代');
       if(n<=0) return;
       return getAllSeries().then(function(list2){
         state.seriesList=(list2||[]).map(normalizeSeries).sort(function(a,b){return(b.updatedAt||0)-(a.updatedAt||0);});
@@ -3304,6 +3370,7 @@ if(typeof NovelGhSync!=='undefined'){
     sortVolumes:sortVolumes,
     seriesToTxt:seriesToTxt,
     importRemote:importRemote,
+    findLocal:ghFindLocal,
     onPullDone:function(){loadLibrary(true);}
   });
 }

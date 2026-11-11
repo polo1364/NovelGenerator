@@ -59,7 +59,7 @@
   }
   body .toolbar-download-menu { bottom: calc(142px + env(safe-area-inset-bottom, 0px)); }
   body :is(.settings-dropdown,.api-panel,.chapter-nav-panel,.bookmark-nav-panel):not(.open) { pointer-events: none; }
-  body .modal-overlay { z-index: 4001; }
+  body .modal-overlay { z-index: var(--z-modal, 4100); }
   body .modal-overlay:not(.show):not(.open) { pointer-events: none; }
   body #generationProgress.show { bottom: calc(142px + env(safe-area-inset-bottom, 0px)); }
   body.is-generating { padding-bottom: calc(350px + env(safe-area-inset-bottom, 0px)); }

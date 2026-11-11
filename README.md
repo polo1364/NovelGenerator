@@ -22,6 +22,12 @@ npm start                # http://localhost:3000/
 | `DEEPSEEK_URL` | 否 | 自訂 DeepSeek 端點 |
 | `TTS_PROXY_URL` | 否 | TTS 代理網址；設 `off` 只用 WebSocket 直連 |
 | `API_TOKEN` | 否 | 設定後所有 `/api/*`（health 除外）須帶 `X-Api-Token` 標頭，供對外部署保護 |
+| `RATE_LIMIT` | 否 | 設 `off` 關閉用量保護；預設依來源 IP 限制每分鐘次數與同時進行數，超過回 429 |
+| `RATE_LIMIT_CHAT_PER_MIN` / `RATE_LIMIT_CHAT_CONCURRENT` | 否 | `/api/chat` 上限，預設 60 次／分、同時 6 個 |
+| `RATE_LIMIT_TTS_PER_MIN` / `RATE_LIMIT_TTS_CONCURRENT` | 否 | `/api/tts` 上限，預設 300 次／分、同時 6 個 |
+| `RATE_LIMIT_ANALYZE_PER_MIN` / `RATE_LIMIT_ANALYZE_CONCURRENT` | 否 | `/api/analyze-roles` 上限，預設 20 次／分、同時 2 個 |
+| `UPSTREAM_HEADER_TIMEOUT_MS` | 否 | 等 DeepSeek 開始回應的上限，預設 300000（逾時回 504） |
+| `ANALYZE_ROLES_TIMEOUT_MS` | 否 | 角色分析單一區塊的逾時，預設 60000 |
 
 ## 目錄結構
 

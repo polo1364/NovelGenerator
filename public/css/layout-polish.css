@@ -3267,3 +3267,37 @@ body.modal-open {
     max-height: 96vh;
   }
 }
+
+/* ==================== 浮層層級（單一來源） ====================
+   由下而上：底部工具列 < 書櫃／翻書閱讀 < 對話框 < 首次導覽 < 狀態提示。
+   之前各層散落在不同檔案、數值互相交錯，造成：
+   - 手機首次導覽被底部工具列壓在上面
+   - 從書櫃或翻書閱讀開的對話框被蓋住
+   - 對話框開著時看不到狀態提示
+   新增浮層請引用這裡的變數，不要再寫死數字。 */
+:root {
+  --z-toolbar: 3600;
+  --z-fullscreen: 4000;
+  --z-modal: 4100;
+  --z-onboarding: 4200;
+  --z-status: 4300;
+}
+body .modal-overlay { z-index: var(--z-modal); }
+body .onboarding-overlay { z-index: var(--z-onboarding); }
+body .status {
+  z-index: var(--z-status);
+  /* 瀏海／動態島機型（PWA 全螢幕時）不讓提示落在狀態列底下 */
+  top: calc(20px + env(safe-area-inset-top, 0px));
+}
+
+/* 手機瀏覽器網址列展開時 100vh 會比可視區高，對話框底部（含「完成」鈕）會被裁掉；
+   支援 dvh 的瀏覽器改用動態可視高度，其餘維持原本的 vh。 */
+@supports (height: 100dvh) {
+  @media (max-width: 768px) {
+    .workspace-modal--special.modal-content { max-height: 96dvh; }
+    .workspace-modal .modal-body { max-height: calc(100dvh - 120px); }
+    .workspace-modal--story,
+    .workspace-modal--advanced,
+    .workspace-modal--special { max-height: 96dvh; }
+  }
+}

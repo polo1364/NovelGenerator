@@ -150,7 +150,7 @@ test('switching series volumes never displays another volume as checked', async 
   Object.assign(h.ctx, {
     storySeries:{activeVolumeIndex:0,totalVolumes:2,volumes:[{content:original},{content:'第二集不同正文'.repeat(50)}]},
     seriesRunning:false,currentAbortController:null,resultDiv:{},downloadBtn:{},continueBtn:{},speakBtn:{},bookReaderBtn:{},
-    persistStory:()=>{},saveStorySeries:()=>{},updateWordCount:()=>{},parseAndShowChapters:()=>{},renderSeriesBar:()=>{},getVolumeLabel:()=>'',showStatus:()=>{}
+    persistStory:()=>{},saveStoryToDB:()=>{},writeStoryFastCopy:()=>{},saveStorySeries:()=>{},updateWordCount:()=>{},parseAndShowChapters:()=>{},renderSeriesBar:()=>{},getVolumeLabel:()=>'',showStatus:()=>{}
   });
   vm.runInContext(between('function switchToVolume(', 'function buildSeriesMergedText('), h.ctx);
   h.ctx.switchToVolume(1);
@@ -173,7 +173,7 @@ test('switching series volumes never displays another volume as checked', async 
 test('Flash defaults and legacy names send the official V4.1 ID with non-thinking options', async () => {
   const requests = [];
   const ctx = { DOMException, confirmPeakPricing: () => true,
-    DEEPSEEK_ENDPOINT: '/api/chat', NovelGenerationPlanning: planning,
+    DEEPSEEK_ENDPOINT: '/api/chat', AbortController, setTimeout, clearTimeout, NovelGenerationPlanning: planning,
     recordUsage: () => {}, fetch: async (url, options) => {
       requests.push(JSON.parse(options.body));
       return { ok: true, json: async () => ({ choices: [{ message: { content: '正文' }, finish_reason: 'stop' }] }) };
@@ -193,7 +193,7 @@ test('Flash defaults and legacy names send the official V4.1 ID with non-thinkin
 });
 
 test('non-JSON API errors retain HTTP status for continuity diagnostics', async () => {
-  const ctx = { DOMException, confirmPeakPricing:()=>true, DEEPSEEK_ENDPOINT:'/api/chat',
+  const ctx = { DOMException, confirmPeakPricing:()=>true, DEEPSEEK_ENDPOINT:'/api/chat', AbortController, setTimeout, clearTimeout,
     NovelGenerationPlanning:planning, fetch:async()=>({status:502,ok:false,json:async()=>{throw new SyntaxError('HTML response');}}) };
   vm.createContext(ctx);
   vm.runInContext(between('async function doDeepSeekRequest(', 'function setGenerationStage('), ctx);

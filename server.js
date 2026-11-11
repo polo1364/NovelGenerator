@@ -7,6 +7,7 @@
 
 require('dotenv').config();
 const fs = require('fs');
+const crypto = require('crypto');
 const path = require('path');
 const express = require('express');
 const { Readable, pipeline } = require('stream');
@@ -30,9 +31,67 @@ const API_TOKEN = (process.env.API_TOKEN || '').trim();
 app.use('/api', (req, res, next) => {
   if (!API_TOKEN || req.path === '/health') return next();
   const provided = req.get('x-api-token') || req.query.token;
-  if (provided === API_TOKEN) return next();
+  if (tokenMatches(provided, API_TOKEN)) return next();
   res.status(401).json({ error: '未授權：缺少或錯誤的 API token' });
 });
+
+function tokenMatches(provided, expected) {
+  if (typeof provided !== 'string') return false;
+  const a = crypto.createHash('sha256').update(provided).digest();
+  const b = crypto.createHash('sha256').update(expected).digest();
+  return crypto.timingSafeEqual(a, b);
+}
+
+/**
+ * 簡易用量保護（記憶體內、以來源 IP 計）：金鑰在後端，任何連得到這台伺服器的人都能花它，
+ * 所以對會產生費用的端點限制「每分鐘次數」與「同時進行數」。
+ * 環境變數可調；RATE_LIMIT=off 可整個關閉。
+ */
+const RATE_LIMIT_ENABLED = String(process.env.RATE_LIMIT || '').toLowerCase() !== 'off';
+function envInt(name, dflt) {
+  const n = parseInt(process.env[name], 10);
+  return Number.isFinite(n) && n > 0 ? n : dflt;
+}
+function createLimiter(name, { perMinute, concurrent }) {
+  const hits = new Map(); // ip -> { windowStart, count, active }
+  const sweep = setInterval(() => {
+    const now = Date.now();
+    for (const [ip, e] of hits) {
+      if (e.active === 0 && now - e.windowStart > 120000) hits.delete(ip);
+    }
+  }, 60000);
+  sweep.unref();
+  return (req, res, next) => {
+    if (!RATE_LIMIT_ENABLED) return next();
+    const ip = req.ip || req.socket?.remoteAddress || 'unknown';
+    const now = Date.now();
+    let e = hits.get(ip);
+    if (!e) { e = { windowStart: now, count: 0, active: 0 }; hits.set(ip, e); }
+    if (now - e.windowStart >= 60000) { e.windowStart = now; e.count = 0; }
+    if (e.count >= perMinute) {
+      const retry = Math.max(1, Math.ceil((e.windowStart + 60000 - now) / 1000));
+      res.setHeader('Retry-After', String(retry));
+      return res.status(429).json({ error: { message: `請求過於頻繁（${name} 每分鐘上限 ${perMinute} 次），請 ${retry} 秒後再試` } });
+    }
+    if (e.active >= concurrent) {
+      res.setHeader('Retry-After', '2');
+      return res.status(429).json({ error: { message: `同時進行的請求過多（${name} 上限 ${concurrent} 個），請稍後再試` } });
+    }
+    e.count++;
+    e.active++;
+    let released = false;
+    const release = () => { if (!released) { released = true; e.active--; } };
+    res.on('finish', release);
+    res.on('close', release);
+    next();
+  };
+}
+const limitChat = createLimiter('生成', { perMinute: envInt('RATE_LIMIT_CHAT_PER_MIN', 60), concurrent: envInt('RATE_LIMIT_CHAT_CONCURRENT', 6) });
+const limitTts = createLimiter('朗讀', { perMinute: envInt('RATE_LIMIT_TTS_PER_MIN', 300), concurrent: envInt('RATE_LIMIT_TTS_CONCURRENT', 6) });
+const limitAnalyze = createLimiter('角色分析', { perMinute: envInt('RATE_LIMIT_ANALYZE_PER_MIN', 20), concurrent: envInt('RATE_LIMIT_ANALYZE_CONCURRENT', 2) });
+
+/** 等 DeepSeek 回應開頭的上限；逾時就回 504，不讓連線無限期掛著 */
+const UPSTREAM_HEADER_TIMEOUT_MS = envInt('UPSTREAM_HEADER_TIMEOUT_MS', 300000);
 
 /** 統一錯誤回應：細節記在伺服器日誌，不外洩給客戶端 */
 function sendServerError(res, status, publicMessage, err) {
@@ -126,7 +185,7 @@ app.use(express.static(PUBLIC_DIR, {
  * 前端送來的 body 與直接呼叫 DeepSeek 相同（model / messages / stream …），
  * 這裡只負責補上 Authorization 金鑰並原樣轉發回應。
  */
-app.post('/api/chat', async (req, res) => {
+app.post('/api/chat', limitChat, async (req, res) => {
   const apiKey = process.env.DEEPSEEK_API_KEY;
   if (!apiKey) {
     return res.status(500).json({
@@ -149,6 +208,8 @@ app.post('/api/chat', async (req, res) => {
   // 客戶端中斷（按下「停止生成」或關閉分頁）時，連帶中止上游請求
   const controller = new AbortController();
   res.on('close', () => controller.abort());
+  let headerTimedOut = false;
+  const headerTimer = setTimeout(() => { headerTimedOut = true; controller.abort(); }, UPSTREAM_HEADER_TIMEOUT_MS);
 
   let upstream;
   try {
@@ -162,12 +223,22 @@ app.post('/api/chat', async (req, res) => {
       signal: controller.signal,
     });
   } catch (err) {
+    clearTimeout(headerTimer);
+    if (headerTimedOut) {
+      console.error('[server] DeepSeek 回應逾時');
+      if (!res.headersSent && !res.destroyed) {
+        res.status(504).json({ error: { message: 'DeepSeek 回應逾時（timeout），請稍後再試' } });
+      }
+      return;
+    }
     if (controller.signal.aborted) return; // 客戶端已斷線
     console.error('[server] 無法連線至 DeepSeek:', err?.message || err);
     return res.status(502).json({
       error: { message: '無法連線至 DeepSeek，請稍後再試' },
     });
   }
+
+  clearTimeout(headerTimer);
 
   // 轉發狀態碼與內容型別（保留 SSE 的 text/event-stream）
   res.status(upstream.status);
@@ -222,7 +293,7 @@ function sanitizeTtsOptions({ voice, style, rate, pitch }) {
 }
 
 /** Edge 神經語音：合成 MP3（依情緒風格、語速、音調） */
-app.post('/api/tts', async (req, res) => {
+app.post('/api/tts', limitTts, async (req, res) => {
   const { text, voice, style, rate, pitch } = req.body || {};
   const trimmed = String(text || '').trim();
   if (!trimmed) {
@@ -254,7 +325,7 @@ function writeSse(res, payload) {
 }
 
 /** DeepSeek 角色／情緒分析（供 Edge 多角色朗讀） */
-app.post('/api/analyze-roles', async (req, res) => {
+app.post('/api/analyze-roles', limitAnalyze, async (req, res) => {
   const apiKey = process.env.DEEPSEEK_API_KEY;
   if (!apiKey) {
     return res.status(500).json({ error: '伺服器尚未設定 DEEPSEEK_API_KEY，無法分析角色語音' });
@@ -263,16 +334,20 @@ app.post('/api/analyze-roles', async (req, res) => {
   if (validated.error) {
     return res.status(400).json({ error: validated.error });
   }
+  // 客戶端斷線就中止分析，不再繼續對 DeepSeek 送請求
+  const controller = new AbortController();
+  res.on('close', () => { if (!res.writableEnded) controller.abort(); });
   try {
-    const { segments, usage, degradedBlocks } = await analyzeDialogueRoles(apiKey, validated.text);
+    const { segments, usage, degradedBlocks } = await analyzeDialogueRoles(apiKey, validated.text, undefined, controller.signal);
     res.json({ ok: true, segments, usage, degradedBlocks });
   } catch (err) {
+    if (controller.signal.aborted) return;
     sendServerError(res, 502, '角色分析失敗，請稍後再試', err);
   }
 });
 
 /** 角色分析 SSE 串流（回報區塊進度 done/total） */
-app.post('/api/analyze-roles/stream', async (req, res) => {
+app.post('/api/analyze-roles/stream', limitAnalyze, async (req, res) => {
   const apiKey = process.env.DEEPSEEK_API_KEY;
   if (!apiKey) {
     return res.status(500).json({ error: '伺服器尚未設定 DEEPSEEK_API_KEY，無法分析角色語音' });
@@ -300,13 +375,18 @@ app.post('/api/analyze-roles/stream', async (req, res) => {
 
   send({ type: 'start', total: blocks.length });
 
+  // 客戶端斷線就中止分析，不再繼續對 DeepSeek 送請求
+  const controller = new AbortController();
+  res.on('close', () => { if (!res.writableEnded) controller.abort(); });
+
   try {
     const { segments, usage, degradedBlocks } = await analyzeDialogueRoles(apiKey, validated.text, (done, total) => {
       send({ type: 'progress', done, total });
-    });
+    }, controller.signal);
     send({ type: 'complete', segments, usage, degradedBlocks });
     if (!res.writableEnded) res.end();
   } catch (err) {
+    if (controller.signal.aborted) return;
     console.error('[server] 角色分析失敗:', err?.message || err);
     send({ type: 'error', error: '角色分析失敗，請稍後再試' });
     if (!res.writableEnded) res.end();
@@ -318,5 +398,8 @@ app.listen(PORT, () => {
   console.log(`📖 小說閱讀站： http://localhost:${PORT}/reader/`);
   if (!process.env.DEEPSEEK_API_KEY) {
     console.warn('⚠️  尚未設定 DEEPSEEK_API_KEY，/api/chat 將回傳 500。請在 .env 設定金鑰。');
+  }
+  if (!API_TOKEN) {
+    console.warn('ℹ️  未設定 API_TOKEN：同一個網路內連得到這台電腦的裝置都能使用你的 DeepSeek 金鑰（已啟用每分鐘次數限制）。');
   }
 });
