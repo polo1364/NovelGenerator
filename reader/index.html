@@ -414,6 +414,17 @@ body.speech-open .topbar{visibility:hidden;pointer-events:none}
   .toast{bottom:calc(1.25rem + var(--safe-bottom));max-width:calc(100vw - 2rem);text-align:center;font-size:.82rem}
   body.reading-mode .toast{bottom:calc(4.75rem + var(--safe-bottom))}
 }
+/* 窄螢幕閱讀時頂端列放不下「圖示＋書名＋5 個按鈕」，按鈕會疊到書名上：
+   書名區改為裁切、拿掉圖示，「← 書架」只留箭頭，最窄時再省掉字級數字 */
+@media(max-width:520px){
+  .brand{overflow:hidden}
+  body.reading-mode .brand-icon{display:none}
+  body.reading-mode #backShelfBtn{font-size:0;gap:0;width:2.3rem;min-width:2.3rem;padding:0;justify-content:center}
+  body.reading-mode #backShelfBtn::before{content:"←";font-size:1rem;line-height:1}
+}
+@media(max-width:400px){
+  body.reading-mode .font-size-control output{display:none}
+}
 @media(max-width:860px) and (pointer:coarse){
   .book-spine:hover{transform:none}
   .book-spine:active{transform:translateY(-6px) scale(1.02)}
@@ -439,7 +450,7 @@ body.speech-open .topbar{visibility:hidden;pointer-events:none}
         <button type="button" class="btn btn-icon" id="fontLarger" aria-label="放大字級">A+</button>
       </div>
       <button type="button" class="btn btn-icon sidebar-toggle" id="sidebarToggle" aria-label="章節目錄">☰</button>
-      <button type="button" class="btn btn-ghost" id="backShelfBtn" hidden>← 書架</button>
+      <button type="button" class="btn btn-ghost" id="backShelfBtn" aria-label="回書架" hidden>← 書架</button>
       <button type="button" class="btn btn-icon" id="speakBtn" hidden title="Edge 朗讀" aria-label="朗讀">🔊</button>
     </div>
     <button type="button" class="btn btn-icon topbar-more-btn" id="topbarMoreBtn" aria-label="更多" aria-expanded="false">⋮</button>

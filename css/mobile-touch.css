@@ -87,3 +87,50 @@
   body button:hover { transform: none; }
   body button:active:not(:disabled) { filter: brightness(.9); }
 }
+
+/* ==================== 手機遮擋修正 ====================
+   用 html body.studio-b 提高優先權：studio-b.css 最後載入，
+   選擇器又較具體，寫在一般手機規則裡會被它蓋回來。 */
+@media (max-width: 768px) {
+  /* 「〉」收合右側工具列：桌面專用。手機上沒有作用，卻浮在卡片、面板和正文上 */
+  html body.studio-b #dockToggle { display: none; }
+
+  /* 開啟「設定」時，桌面會隱藏右側工具列避免互相遮擋；
+     手機的工具列在底部、設定面板在它上方，隱藏反而讓第二排按鈕懸空、正文從底下透出來 */
+  html body.studio-b.settings-open .floating-toolbar { opacity: 1; pointer-events: auto; }
+
+  /* 「下載小說」選單：桌面規則的 top:0 沒被重設，和手機的 bottom 一起作用，
+     把選單擠成一條塞在工具列裡。改成固定在第二排按鈕上方 */
+  html body.studio-b .floating-toolbar .toolbar-download-menu {
+    position: fixed;
+    top: auto;
+    left: 12px;
+    right: 12px;
+    bottom: calc(142px + env(safe-area-inset-bottom, 0px));
+    min-width: 0;
+    z-index: calc(var(--z-toolbar, 3600) + 2);
+  }
+
+  /* iPhone 瀏海／動態島與底部橫條（viewport-fit=cover）：
+     貼齊畫面上下緣的面板要讓出安全區域 */
+  html body.studio-b .workspace-modal-footer {
+    padding-bottom: calc(18px + env(safe-area-inset-bottom, 0px));
+  }
+  html body.studio-b :is(.chapter-nav-panel,.bookmark-nav-panel,.settings-dropdown,.api-panel) {
+    max-height: calc(100dvh - 166px - env(safe-area-inset-bottom, 0px) - env(safe-area-inset-top, 0px));
+  }
+  html body.studio-b #bookshelfModal .bookshelf-header {
+    padding-top: calc(18px + env(safe-area-inset-top, 0px));
+  }
+  html body.studio-b #bookshelfModal #bookshelfCloseBtn {
+    top: calc(20px + env(safe-area-inset-top, 0px));
+  }
+  /* 置中的對話框（設定類的全螢幕面板自己已處理安全區域） */
+  html body.studio-b :is(#speechModal,#outlineModal,#namePoolModal,#editModal) {
+    padding-top: calc(20px + env(safe-area-inset-top, 0px));
+    padding-bottom: calc(20px + env(safe-area-inset-bottom, 0px));
+  }
+  html body.studio-b :is(#speechModal,#outlineModal,#namePoolModal) .modal-content {
+    max-height: calc(100dvh - 40px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+  }
+}
