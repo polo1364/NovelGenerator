@@ -1,0 +1,634 @@
+<!doctype html>
+<html lang="zh-Hant" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>書房合一 · 原型｜AI 小說工坊</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@400;600;700&family=Noto+Sans+TC:wght@400;500;700&family=JetBrains+Mono:wght@400;500&family=Cormorant+Garamond:ital,wght@0,500;1,500&display=swap">
+<style>
+:root{
+  --bg:#F4F3EF; --sf:#FFFFFF; --sf2:#ECEBE5; --ink:#1D201F; --mut:#626864; --faint:#8E938F; --line:#DCDBD3;
+  --m1:#2F6FB5; --m1s:#E6EFFA; --m2:#7550B5; --m2s:#F0EAF9; --m3:#B8720F; --m3s:#FBF0DC; --m4:#C0436A; --m4s:#FBE7EE; --m5:#22806A; --m5s:#DFF2EB;
+  --hb:#1D3343; --hbfg:#EEF3F6; --hbmut:#9FB3C0; --gold:#F0C46A; --paper:#FFFDF6; --grid:#D9958A;
+  --sans:"Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui,sans-serif;
+  --serif:"Noto Serif TC","Songti TC","PMingLiU",serif;
+  --mono:"JetBrains Mono",ui-monospace,Consolas,monospace;
+  --latin:"Cormorant Garamond","Noto Serif TC",serif;
+}
+[data-theme="dark"]{
+  --bg:#141617; --sf:#1C1F20; --sf2:#25292A; --ink:#E6E8E6; --mut:#9CA3A0; --faint:#737A77; --line:#30353A;
+  --m1:#86B5EC; --m1s:#1C2A3B; --m2:#BBA0E8; --m2s:#2A2338; --m3:#E9B663; --m3s:#33291A; --m4:#EF97B2; --m4s:#38222B; --m5:#80D1B5; --m5s:#1A3029;
+  --hb:#0F1B23; --paper:#1E1C19; --grid:#8A4C45;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font-family:var(--sans);font-size:14px;line-height:1.6;-webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
+.ic{font-size:20px;width:1em;height:1em;line-height:1;display:inline-flex;vertical-align:middle;flex:none;color:inherit;overflow:hidden;text-indent:-99px}
+.ic svg{width:100%;height:100%;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.ic .f{fill:currentColor;stroke:none}
+.eyebrow{font-family:var(--mono);font-size:10px;letter-spacing:.22em;text-transform:uppercase;color:var(--faint)}
+:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+
+/* ───────── 頁首：品牌 + 創作進度 + 工具 ───────── */
+.top{background:var(--hb);color:var(--hbfg);display:flex;align-items:center;gap:24px;padding:10px 28px;position:sticky;top:0;z-index:30}
+.brand{display:flex;align-items:center;gap:10px;font-family:var(--serif);font-weight:700;font-size:17px;white-space:nowrap}
+.brand i{width:28px;height:28px;border-radius:6px;background:var(--gold);color:#1D3343;display:grid;place-items:center;font-style:normal;font-size:15px}
+.steps{display:flex;align-items:center;gap:4px;flex:1;min-width:0;overflow-x:auto;scrollbar-width:none}
+.step{display:flex;align-items:center;gap:8px;padding:4px 10px 4px 4px;border-radius:99px;white-space:nowrap;color:var(--hbfg)}
+.step:hover{background:rgba(255,255,255,.06)}
+.step b{width:24px;height:24px;border-radius:50%;border:1.5px solid var(--hbmut);display:grid;place-items:center;font-family:var(--mono);font-size:11px;font-weight:500}
+.step.done b{background:var(--gold);border-color:var(--gold);color:#1D3343}
+.step.now b{border-color:var(--gold);color:var(--gold)}
+.step span{display:flex;flex-direction:column;line-height:1.25;text-align:left;font-size:13px;font-weight:500}
+.step small{font-family:var(--mono);font-size:9.5px;color:var(--hbmut);letter-spacing:.06em}
+.step-link{width:18px;height:1px;background:rgba(255,255,255,.2);flex:none}
+.tools{display:flex;gap:2px}
+.tools button{width:34px;height:34px;border-radius:8px;color:var(--hbmut);position:relative}
+.tools button:hover{background:rgba(255,255,255,.08);color:var(--hbfg)}
+.tools button::after{content:attr(data-tip);position:absolute;top:calc(100% + 6px);right:0;background:#0b1319;color:#fff;font-size:11px;padding:3px 8px;border-radius:5px;white-space:nowrap;opacity:0;pointer-events:none;transition:opacity .15s}
+.tools button:hover::after{opacity:1}
+
+/* ───────── 藏書層板 ───────── */
+.shelf{--back:#2B1D15;--plank:linear-gradient(#80583A,#5A3A24);--edge:#3D2716;--stext:#F3E9D6;--smut:#B9A58A;--plate:#C9A65D;
+  background:
+    repeating-linear-gradient(90deg,rgba(255,255,255,.028) 0 1px,transparent 1px 46px),
+    linear-gradient(180deg,rgba(0,0,0,.35),transparent 30%),var(--back);
+  color:var(--stext);display:grid;grid-template-columns:auto minmax(0,1fr) auto;grid-template-areas:"plate rows toggle";
+  align-items:end;column-gap:22px;padding:14px 28px 0;position:relative}
+.shelf[data-case="oak"]{--back:#E6D5B8;--plank:linear-gradient(#D2B48C,#B8966A);--edge:#9C7B52;--stext:#3A2C1A;--smut:#7A6648;--plate:#8A6A3A}
+.shelf[data-case="iron"]{--back:#1B1D1F;--plank:linear-gradient(#3A3D40,#232527);--edge:#0E0F10;--stext:#E3E5E6;--smut:#8D9396;--plate:#B7BBBE}
+.shelf[data-case="classic"]{--back:#2A1512;--plank:linear-gradient(#6E2B22,#4A1A14);--edge:#2A0E0A;--stext:#F2E3C8;--smut:#B99C7C;--plate:#D4AF6A}
+.shelf[data-case="white"]{--back:#EFEDE8;--plank:linear-gradient(#FFFFFF,#DDDAD3);--edge:#BDB9B0;--stext:#2A2C2B;--smut:#777B78;--plate:#8E8A80}
+.shelf::after{content:"";grid-column:1/-1;height:13px;margin:0 -28px;background:var(--plank);border-top:1px solid rgba(255,255,255,.18);box-shadow:0 8px 14px -6px rgba(0,0,0,.45);position:relative;z-index:2}
+.plate{grid-area:plate;align-self:center;padding-bottom:12px}
+.plate .eyebrow{color:var(--smut)}
+.plate h2{margin:2px 0 4px;font-family:var(--serif);font-size:20px;font-weight:700;letter-spacing:.08em}
+.plate p{margin:0;font-family:var(--mono);font-size:11px;color:var(--smut)}
+.plate p b{color:var(--plate);font-weight:500}
+.rows{grid-area:rows;min-width:0}
+.row{display:flex;align-items:flex-end;gap:3px;height:150px;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;padding:0 4px}
+.row::-webkit-scrollbar{display:none}
+.shelf-toggle{grid-area:toggle;align-self:center;margin-bottom:12px;display:flex;align-items:center;gap:6px;padding:8px 14px 8px 12px;border-radius:99px;border:1px solid color-mix(in srgb,var(--plate) 55%,transparent);color:var(--stext);font-size:12.5px;white-space:nowrap}
+.shelf-toggle:hover{background:color-mix(in srgb,var(--plate) 18%,transparent)}
+.shelf-toggle .ic{transition:transform .3s}
+.shelf.open .shelf-toggle .ic{transform:rotate(180deg)}
+.shelf-tools{grid-area:tools;display:none;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end;padding-bottom:12px}
+.shelf-tools input,.shelf-tools select{font:inherit;font-size:12.5px;height:32px;border-radius:8px;border:1px solid color-mix(in srgb,var(--stext) 22%,transparent);background:color-mix(in srgb,var(--stext) 8%,transparent);color:var(--stext);padding:0 10px}
+.shelf-tools input{width:180px}
+.shelf-tools input::placeholder{color:var(--smut)}
+.shelf-tools select option{color:#222}
+.seg{display:flex;border-radius:8px;overflow:hidden;border:1px solid color-mix(in srgb,var(--stext) 22%,transparent)}
+.seg button{height:30px;padding:0 11px;font-size:12.5px;color:var(--smut)}
+.seg button[aria-pressed="true"]{background:var(--plate);color:#22170F;font-weight:700}
+.cases{display:flex;gap:5px}
+.cases button{width:22px;height:22px;border-radius:5px;border:2px solid transparent;background:var(--sw)}
+.cases button[aria-pressed="true"]{border-color:var(--plate);box-shadow:0 0 0 1px rgba(0,0,0,.4)}
+.sbtn{width:32px;height:32px;border-radius:8px;border:1px solid color-mix(in srgb,var(--stext) 22%,transparent);color:var(--stext)}
+.sbtn:hover{background:color-mix(in srgb,var(--stext) 12%,transparent)}
+.sbtn .ic{font-size:18px}
+
+/* 置頂：層板黏在頁首下方跟著頁面走；往下捲時縮成矮版 */
+.shelf{position:sticky;top:var(--top-h,54px);z-index:25;transition:padding .25s}
+.shelf.open{position:relative;top:0}
+.row{transition:height .25s}
+.spine,.wip-book{transition:transform .28s cubic-bezier(.2,.8,.2,1),box-shadow .28s,height .25s,width .25s}
+body.scrolled .shelf:not(.open){padding-top:8px;box-shadow:0 14px 24px -14px rgba(0,0,0,.5)}
+body.scrolled .shelf:not(.open) .row{height:88px}
+body.scrolled .shelf:not(.open) .spine{height:calc(var(--h)*.56)}
+body.scrolled .shelf:not(.open) .spine::before,body.scrolled .shelf:not(.open) .spine::after{display:none}
+body.scrolled .shelf:not(.open) .spine .t{font-size:11px;letter-spacing:.06em;max-height:calc(100% - 10px)}
+body.scrolled .shelf:not(.open) .wip-book{height:76px;width:42px;transform:translateY(-6px)}
+body.scrolled .shelf:not(.open) .wip-book .t{font-size:11.5px;letter-spacing:.06em;max-height:58px}
+body.scrolled .shelf:not(.open) .wip-label{font-size:0;padding-bottom:8px}
+body.scrolled .shelf:not(.open) .wip-label b{font-size:10px}
+body.scrolled .shelf:not(.open) .plate{padding-bottom:8px}
+body.scrolled .shelf:not(.open) .plate .eyebrow,body.scrolled .shelf:not(.open) .plate p{display:none}
+body.scrolled .shelf:not(.open) .plate h2{font-size:16px;margin:0}
+body.scrolled .shelf:not(.open) .shelf-toggle{margin-bottom:8px;padding:5px 12px 5px 10px}
+
+/* 展開狀態 */
+.shelf.open{grid-template-columns:auto minmax(0,1fr) auto;grid-template-areas:"plate tools toggle" "rows rows rows";padding-bottom:26px;align-content:start;align-items:center}
+.shelf.open .plate,.shelf.open .shelf-tools,.shelf.open .shelf-toggle{padding-bottom:0;margin-bottom:4px}
+.shelf.open::after{display:none}
+.shelf.open .shelf-tools{display:flex}
+.shelf.open .row{overflow:visible;flex-wrap:nowrap;margin:0 -28px;padding:18px 32px 0;border-bottom:13px solid transparent;border-image:var(--plank) 1;box-shadow:0 10px 14px -8px rgba(0,0,0,.5);height:auto;min-height:168px;gap:4px}
+.shelf.open .row.covers{gap:26px;min-height:226px}
+.empty-note{padding:40px 0;text-align:center;color:var(--smut);font-family:var(--serif);width:100%}
+
+/* 書脊 */
+.spine{--c:#333;--ik:#F0C46A;flex:none;width:var(--w,38px);height:var(--h,120px);background:
+    linear-gradient(90deg,rgba(0,0,0,.34),rgba(255,255,255,.1) 18%,transparent 42%,rgba(0,0,0,.28)),var(--c);
+  color:var(--ik);border-radius:2px 2px 0 0;position:relative;display:flex;align-items:center;justify-content:center;
+  transition:transform .28s cubic-bezier(.2,.8,.2,1),box-shadow .28s;box-shadow:inset 0 -3px 0 rgba(0,0,0,.25)}
+.spine::before,.spine::after{content:"";position:absolute;left:5px;right:5px;height:1px;background:currentColor;opacity:.55}
+.spine::before{top:10px;box-shadow:0 3px 0 currentColor}
+.spine::after{bottom:12px}
+.spine .t{writing-mode:vertical-rl;font-family:var(--serif);font-weight:600;font-size:13px;letter-spacing:.18em;max-height:calc(100% - 44px);overflow:hidden;white-space:nowrap}
+.spine:hover,.spine:focus-visible{transform:translateY(-9px)}
+.spine.pulled{transform:translateY(-20px);box-shadow:inset 0 -3px 0 rgba(0,0,0,.25),0 14px 18px -6px rgba(0,0,0,.6)}
+.spine.drop{animation:drop .7s cubic-bezier(.2,.9,.3,1.2)}
+@keyframes drop{from{transform:translateY(-90px) rotate(-5deg);opacity:0}}
+
+/* 案頭書：正在寫的那一本，永遠抽出一半 */
+.wip{flex:none;display:flex;align-items:flex-end;gap:10px;margin-right:14px;padding-right:14px;border-right:1px dashed color-mix(in srgb,var(--stext) 25%,transparent);height:100%}
+.wip-book{width:50px;height:132px;background:linear-gradient(90deg,rgba(0,0,0,.14),transparent 30%,rgba(0,0,0,.1)),#FFFDF6;color:#1D201F;border-radius:2px 2px 0 0;position:relative;display:flex;align-items:center;justify-content:center;transform:translateY(-12px);transition:transform .28s;border-top:3px solid var(--grid);box-shadow:0 14px 16px -6px rgba(0,0,0,.55)}
+.wip-book:hover{transform:translateY(-18px)}
+.wip-book .t{writing-mode:vertical-rl;font-family:var(--serif);font-weight:700;font-size:13.5px;letter-spacing:.2em;max-height:92px;overflow:hidden;white-space:nowrap}
+.wip-book .ribbon{position:absolute;top:-3px;right:8px;width:7px;height:var(--p,10%);min-height:14px;max-height:118px;background:#C0392B;transition:height .4s;clip-path:polygon(0 0,100% 0,100% 100%,50% calc(100% - 5px),0 100%)}
+.wip-book.live{animation:glow 1.6s ease-in-out infinite}
+@keyframes glow{50%{box-shadow:0 14px 16px -6px rgba(0,0,0,.55),0 0 22px 2px rgba(240,196,106,.75)}}
+.wip-label{writing-mode:vertical-rl;font-family:var(--mono);font-size:10px;letter-spacing:.24em;color:var(--smut);padding-bottom:20px}
+.wip-label b{color:var(--plate);font-weight:500}
+
+/* 封面 */
+.cover{--c:#333;--ik:#F0C46A;flex:none;width:128px;height:186px;background:linear-gradient(100deg,rgba(0,0,0,.4) 0 5px,rgba(255,255,255,.14) 6px 8px,transparent 16px),linear-gradient(160deg,rgba(255,255,255,.1),transparent 50%,rgba(0,0,0,.22)),var(--c);color:var(--ik);border-radius:2px 5px 5px 2px;position:relative;box-shadow:6px 8px 14px -4px rgba(0,0,0,.55);transition:transform .28s cubic-bezier(.2,.8,.2,1);text-align:left}
+.cover::before{content:"";position:absolute;inset:11px 10px 11px 18px;border:1px solid currentColor;opacity:.5}
+.cover .t{position:absolute;top:24px;right:24px;writing-mode:vertical-rl;font-family:var(--serif);font-weight:700;font-size:19px;letter-spacing:.2em;max-height:132px;overflow:hidden}
+.cover .g{position:absolute;left:28px;bottom:20px;font-family:var(--latin);font-style:italic;font-size:12px;opacity:.85}
+.cover .n{position:absolute;left:28px;top:24px;font-family:var(--mono);font-size:9px;letter-spacing:.14em;writing-mode:vertical-rl;opacity:.7}
+.cover:hover,.cover:focus-visible,.cover.pulled{transform:translateY(-8px) rotate(-1.5deg)}
+
+/* ───────── 書桌：設定 | 手稿 | 控制台 ───────── */
+.desk{display:grid;grid-template-columns:288px minmax(0,1fr) 308px;gap:20px;padding:22px 28px 40px;max-width:1560px;margin:0 auto;align-items:start}
+.col{display:flex;flex-direction:column;gap:14px;position:sticky;top:calc(var(--top-h,54px) + 126px);max-height:calc(100vh - var(--top-h,54px) - 140px);overflow:auto;scrollbar-width:thin}
+.desk>*{scroll-margin-top:200px}
+.card{background:var(--sf);border:1px solid var(--line);border-radius:14px}
+.col-title{display:flex;justify-content:space-between;align-items:baseline;padding:0 4px}
+.col-title h3{margin:0;font-family:var(--serif);font-size:15px}
+
+.module{display:grid;grid-template-columns:34px 1fr auto;gap:10px;align-items:center;width:100%;text-align:left;padding:11px 12px;border-radius:12px;background:var(--cs);border:1px solid transparent;transition:border-color .15s,transform .15s}
+.module:hover{border-color:var(--c);transform:translateX(2px)}
+.module .mi{width:34px;height:34px;border-radius:9px;background:var(--c);color:#fff;display:grid;place-items:center}
+[data-theme="dark"] .module .mi{color:#11161A}
+.module .mt{font-weight:700;font-size:13.5px;display:block}
+.module .ms{font-size:11.5px;color:var(--mut);display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:170px}
+.module .tag{font-family:var(--mono);font-size:9px;letter-spacing:.14em;color:var(--c)}
+.modules{display:flex;flex-direction:column;gap:8px}
+
+.outline{padding:14px}
+.outline h4{margin:0 0 10px;font-family:var(--serif);font-size:14px;display:flex;align-items:center;gap:6px}
+.outline .acts{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.btn{height:34px;padding:0 12px;border-radius:9px;border:1px solid var(--line);background:var(--sf);font-size:12.5px;font-weight:500;display:inline-flex;align-items:center;justify-content:center;gap:5px;white-space:nowrap}
+.btn:hover{border-color:var(--mut)}
+.btn[disabled]{opacity:.45;cursor:not-allowed}
+.btn.amber{background:var(--m3);border-color:var(--m3);color:#fff;grid-column:1/-1}
+[data-theme="dark"] .btn.amber{color:#11161A}
+.outline .pv{margin-top:10px;padding:10px 12px;border-radius:9px;background:var(--sf2);font-size:12px;color:var(--mut);max-height:150px;overflow:auto;font-family:var(--serif);line-height:1.9}
+.outline .pv b{color:var(--ink)}
+
+/* 手稿 */
+.ms{overflow:hidden}
+.ms-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 16px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.ms-head h2{margin:0;font-family:var(--serif);font-size:17px;line-height:1.3}
+.ms-tools{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.seg2{display:flex;border:1px solid var(--line);border-radius:9px;overflow:hidden}
+.seg2 button{height:32px;padding:0 12px;font-size:12.5px;color:var(--mut)}
+.seg2 button[aria-pressed="true"]{background:var(--m1);color:#fff;font-weight:700}
+[data-theme="dark"] .seg2 button[aria-pressed="true"]{color:#11161A}
+.ms-body{display:grid;grid-template-columns:168px minmax(0,1fr)}
+.toc{padding:18px 14px 16px 18px;border-right:1px solid var(--line);background:var(--sf2);display:flex;flex-direction:column;min-height:560px}
+.toc h3{font-family:var(--serif);font-size:19px;margin:6px 0 16px;line-height:1.35}
+.toc nav{display:flex;flex-direction:column;gap:2px;margin-top:8px}
+.toc nav button{text-align:left;padding:6px 8px;border-radius:7px;font-size:12.5px;display:flex;gap:8px;color:var(--mut)}
+.toc nav button i{font-family:var(--mono);font-style:normal;font-size:10.5px;color:var(--faint);padding-top:2px}
+.toc nav button.on{background:var(--sf);color:var(--ink);font-weight:700;box-shadow:inset 2px 0 0 var(--grid)}
+.toc .hint{font-size:12px;color:var(--faint);font-family:var(--serif)}
+.toc .foot{margin-top:auto;font-family:var(--serif);font-size:11.5px;color:var(--faint);padding-top:20px}
+.sheet{background:var(--paper);padding:14px 22px 22px;min-width:0}
+.sheet .proof{font-family:var(--mono);font-size:9.5px;letter-spacing:.2em;color:var(--grid);border-bottom:1px solid var(--grid);padding-bottom:6px;margin-bottom:12px}
+/* 稿紙：字寬 18 + 字距 10 = 一格 28；一行 40 = 格高 28 + 行間 12 */
+.genkou{--cell:28px;--lh:40px;font-family:var(--serif);font-size:18px;line-height:var(--lh);letter-spacing:10px;padding-left:5px;white-space:pre-wrap;word-break:break-all;height:calc(var(--lh)*13);overflow:hidden;width:calc(round(down,100%,var(--cell)) + 1px);color:var(--ink);
+  background:
+    repeating-linear-gradient(180deg,var(--grid) 0 1px,transparent 1px var(--cell),var(--grid) var(--cell) calc(var(--cell) + 1px),var(--paper) calc(var(--cell) + 1px) var(--lh)) 0 5px/100% var(--lh),
+    repeating-linear-gradient(90deg,var(--grid) 0 1px,transparent 1px var(--cell))}
+.genkou.vertical{writing-mode:vertical-rl;padding-left:0;padding-top:5px;height:calc(var(--cell)*18 + 1px);width:calc(round(down,100%,var(--lh)));margin-left:auto;
+  background:
+    repeating-linear-gradient(270deg,var(--grid) 0 1px,transparent 1px var(--cell),var(--grid) var(--cell) calc(var(--cell) + 1px),var(--paper) calc(var(--cell) + 1px) var(--lh)) right 5px top 0/var(--lh) 100%,
+    repeating-linear-gradient(180deg,var(--grid) 0 1px,transparent 1px var(--cell))}
+.genkou .ghost{color:var(--faint)}
+.genkou .caret{display:inline-block;width:2px;height:20px;background:#C0392B;vertical-align:-3px;margin-left:-8px;animation:blink 1s steps(2) infinite}
+@keyframes blink{50%{opacity:0}}
+.ms-foot{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 16px;border-top:1px solid var(--line);font-size:12px;color:var(--mut);flex-wrap:wrap}
+.ms-foot details{font-size:12px}
+.ms-foot summary{cursor:pointer}
+.ms-foot .cnt{font-family:var(--mono);display:flex;gap:16px}
+.ms-foot .cnt b{color:var(--ink);font-weight:500}
+
+/* 控制台 */
+.console{padding:16px;background:linear-gradient(180deg,var(--m5s),var(--sf) 46%)}
+.console h3{margin:2px 0 2px;font-family:var(--serif);font-size:17px}
+.console .cap{font-size:12px;color:var(--mut);margin:0 0 12px}
+.go{width:100%;height:46px;border-radius:11px;background:var(--m5);color:#fff;font-weight:700;font-size:14.5px;display:flex;align-items:center;justify-content:center;gap:8px;transition:filter .15s,background .2s}
+[data-theme="dark"] .go{color:#11161A}
+.go:hover{filter:brightness(1.08)}
+.go.stop{background:#B3372B;color:#fff}
+.sub{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:8px}
+.auto{display:flex;align-items:center;gap:8px;font-size:12.5px;margin:12px 0 10px;color:var(--mut)}
+.auto input{accent-color:var(--m5);width:15px;height:15px}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.stat{padding:8px 10px;border-radius:9px;background:var(--sf2)}
+.stat span{display:block;font-size:10.5px;color:var(--mut)}
+.stat b{font-family:var(--mono);font-size:14px;font-weight:500}
+.stat.s1{background:var(--m1s)} .stat.s1 b{color:var(--m1)}
+.stat.s5{background:var(--m5s)} .stat.s5 b{color:var(--m5)}
+.stat.s2{background:var(--m2s)} .stat.s2 b{color:var(--m2)}
+.stat.s3{background:var(--m3s)} .stat.s3 b{color:var(--m3)}
+.prog{margin-top:12px;font-size:11.5px;color:var(--mut)}
+.prog .bar{height:5px;border-radius:9px;background:var(--sf2);margin-top:5px;overflow:hidden}
+.prog .bar i{display:block;height:100%;width:0;background:var(--m5);transition:width .3s}
+.cost{margin-top:12px;padding-top:12px;border-top:1px dashed var(--line);font-size:11.5px;color:var(--mut)}
+.cost strong{display:block;font-family:var(--mono);color:var(--m3);font-size:13px;font-weight:500;margin:2px 0}
+.cost .ok{color:var(--m5);font-weight:700}
+
+/* 書櫃展開時：書桌縮成一條 */
+.deskbar{display:none;position:sticky;bottom:0;z-index:20;background:var(--sf);border-top:1px solid var(--line);box-shadow:0 -10px 30px -12px rgba(0,0,0,.3);padding:10px 28px;align-items:center;gap:18px}
+.deskbar .mini{width:34px;height:44px;background:var(--paper);border:1px solid var(--grid);border-top-width:3px;border-radius:2px;flex:none}
+.deskbar .who{flex:1;min-width:0}
+.deskbar .who b{font-family:var(--serif);font-size:15px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.deskbar .who span{font-family:var(--mono);font-size:11px;color:var(--mut)}
+.deskbar .go{width:auto;height:38px;padding:0 18px;font-size:13px}
+body.shelf-open .desk{display:none}
+body.shelf-open .deskbar{display:flex}
+body.shelf-open .shelf{min-height:calc(100vh - 58px - 65px)}
+
+/* 書本詳情抽屜 */
+.drawer{position:fixed;top:0;right:0;bottom:0;width:372px;max-width:92vw;background:var(--sf);border-left:1px solid var(--line);box-shadow:-24px 0 50px -20px rgba(0,0,0,.45);z-index:50;transform:translateX(105%);transition:transform .36s cubic-bezier(.2,.8,.2,1);display:flex;flex-direction:column;padding:22px 24px;overflow:auto}
+.drawer.on{transform:none}
+.drawer .x{position:absolute;top:14px;right:14px;width:32px;height:32px;border-radius:8px;color:var(--mut)}
+.drawer .x:hover{background:var(--sf2)}
+.drawer .stage{background:var(--sf2);border-radius:12px;padding:24px 0 20px;display:grid;place-items:center;margin:18px 0 16px}
+.drawer h3{font-family:var(--serif);font-size:22px;margin:0 0 6px;letter-spacing:.04em}
+.drawer .meta{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
+.drawer .meta span{font-family:var(--mono);font-size:11px;padding:2px 8px;border-radius:99px;background:var(--sf2);color:var(--mut)}
+.drawer .pv{font-family:var(--serif);font-size:13.5px;line-height:2;color:var(--mut);border-left:2px solid var(--grid);padding-left:12px;margin:0 0 18px}
+.drawer .acts{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.drawer .acts .btn{height:40px}
+.drawer .acts .main{grid-column:1/-1;background:var(--hb);border-color:var(--hb);color:#EEF3F6;font-weight:700;height:44px}
+.drawer .acts .del{color:#B3372B}
+.drawer .confirm{margin-top:10px;padding:10px 12px;border-radius:9px;background:#FBE9E7;color:#7A211A;font-size:12.5px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+[data-theme="dark"] .drawer .confirm{background:#3A1E1B;color:#F2B8B0}
+
+.toast{position:fixed;left:50%;bottom:86px;transform:translate(-50%,20px);background:#1D201F;color:#fff;padding:9px 16px;border-radius:99px;font-size:13px;opacity:0;pointer-events:none;transition:.25s;z-index:60;white-space:nowrap;max-width:92vw;overflow:hidden;text-overflow:ellipsis}
+.toast.on{opacity:1;transform:translate(-50%,0)}
+.note{position:fixed;left:16px;bottom:14px;z-index:40;font-size:11px;color:var(--faint);font-family:var(--mono);background:var(--sf);border:1px solid var(--line);border-radius:99px;padding:3px 10px}
+body.shelf-open .note{display:none}
+
+@media (max-width:1180px){
+  .desk{grid-template-columns:minmax(0,1fr) 300px}
+  .desk>.col:first-child{grid-column:1/-1;position:static;max-height:none;overflow:visible}
+  .modules{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
+  .module{grid-template-columns:34px minmax(0,1fr) auto}
+  .module .ms{max-width:100%}
+}
+@media (max-width:820px){
+  .top{padding:8px 14px;gap:12px}.brand span{display:none}
+  .shelf{padding:10px 14px 0;column-gap:12px}.shelf::after{margin:0 -14px}
+  .plate p,.shelf-toggle span:not(.ic){display:none}.plate h2{font-size:16px;writing-mode:vertical-rl}.plate .eyebrow{display:none}
+  .row{height:128px}.spine{height:calc(var(--h)*.84)}.wip-book{height:112px}
+  .shelf.open{grid-template-areas:"plate plate toggle" "tools tools tools" "rows rows rows"}.shelf.open .shelf-tools{justify-content:flex-start}
+  .shelf.open .row{margin:0 -14px;padding:16px 14px 0;overflow-x:auto}
+  .desk{grid-template-columns:minmax(0,1fr);padding:14px}.desk>*{grid-column:1!important;min-width:0}.col{position:static;max-height:none;overflow:visible}
+  .modules{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.module .tag{display:none}.ms-body{grid-template-columns:minmax(0,1fr)}.ms-tools{overflow-x:auto;flex-wrap:nowrap}.toc{min-height:0;border-right:0;border-bottom:1px solid var(--line)}
+  .toc .foot{display:none}.deskbar{padding:10px 14px}.note{display:none}
+}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<header class="top">
+  <div class="brand"><i>筆</i><span>AI 小說工坊</span></div>
+  <nav class="steps" aria-label="創作進度">
+    <button class="step done" data-go="setup"><b>1</b><span>設定<small>SETUP · 已就緒</small></span></button><i class="step-link"></i>
+    <button class="step done" data-go="setup"><b>2</b><span>角色<small>CAST · 2 位</small></span></button><i class="step-link"></i>
+    <button class="step" data-go="outline"><b>3</b><span>大綱<small id="stOutline">OUTLINE · 未生成</small></span></button><i class="step-link"></i>
+    <button class="step now" data-go="draft"><b>4</b><span>撰寫<small id="stDraft">DRAFT · 0 字</small></span></button><i class="step-link"></i>
+    <button class="step" data-go="read"><b>5</b><span>閱讀<small id="stRead">READ · 0 章</small></span></button>
+  </nav>
+  <div class="tools">
+    <button data-tip="模型與用量" data-stub="模型與用量"><span class="ic">tune</span></button>
+    <button data-tip="快速模板" data-stub="快速模板"><span class="ic">edit_note</span></button>
+    <button data-tip="翻書閱讀" data-stub="翻書閱讀"><span class="ic">auto_stories</span></button>
+    <button data-tip="顯示設定" data-stub="顯示設定"><span class="ic">text_fields</span></button>
+    <button data-tip="明暗切換" id="lamp"><span class="ic">light_mode</span></button>
+  </div>
+</header>
+
+<!-- 藏書層板：書櫃的常駐形態 -->
+<section class="shelf" id="shelf" data-case="walnut" aria-label="我的藏書">
+  <div class="plate">
+    <span class="eyebrow">The Private Library</span>
+    <h2>我的藏書</h2>
+    <p><b id="pCount">0</b> 本典藏 · <b id="pWords">0</b> 萬字</p>
+  </div>
+  <div class="shelf-tools">
+    <input type="search" id="q" placeholder="搜尋書名或標籤" aria-label="搜尋書名或標籤">
+    <div class="seg" role="group" aria-label="書本展示方式">
+      <button data-view="cover" aria-pressed="true">封面</button><button data-view="spine" aria-pressed="false">書脊</button><button data-view="mixed" aria-pressed="false">混排</button>
+    </div>
+    <div class="cases" role="group" aria-label="書櫃樣式">
+      <button data-case="walnut" style="--sw:#6B4428" aria-pressed="true" title="胡桃木"></button>
+      <button data-case="oak" style="--sw:#D2B48C" aria-pressed="false" title="原木北歐"></button>
+      <button data-case="iron" style="--sw:#232527" aria-pressed="false" title="黑鐵工業"></button>
+      <button data-case="classic" style="--sw:#6E2B22" aria-pressed="false" title="古典書房"></button>
+      <button data-case="white" style="--sw:#F4F2EC" aria-pressed="false" title="白色層板"></button>
+    </div>
+    <select id="sort" aria-label="藏書排序">
+      <option value="newest">最新優先</option><option value="oldest">最舊優先</option><option value="name">書名</option><option value="length">長度排序</option><option value="color">顏色分組</option>
+    </select>
+    <button class="sbtn" id="saveBtn2" title="收藏目前故事到書櫃"><span class="ic">bookmark_add</span></button>
+    <button class="sbtn" data-stub="匯出全部" title="匯出全部"><span class="ic">ios_share</span></button>
+    <button class="sbtn" data-stub="匯入" title="匯入"><span class="ic">upload_file</span></button>
+  </div>
+  <button class="shelf-toggle" id="toggle" aria-expanded="false"><span id="toggleText">展開書櫃</span><span class="ic">expand_more</span></button>
+  <div class="rows" id="rows"></div>
+</section>
+
+<!-- 書桌 -->
+<main class="desk" id="desk">
+  <div class="col" id="setup">
+    <div class="col-title"><h3>故事設定</h3><span class="eyebrow">Setup</span></div>
+    <div class="modules">
+      <button class="module" style="--c:var(--m1);--cs:var(--m1s)" data-stub="① 故事設定"><span class="mi"><span class="ic">menu_book</span></span><span><span class="mt">① 故事設定</span><span class="ms">奇幻 · 北境 · 預計 3 集</span></span><span class="tag">CORE</span></button>
+      <button class="module" style="--c:var(--m2);--cs:var(--m2s)" data-stub="② 進階設定"><span class="mi"><span class="ic">tune</span></span><span><span class="mt">② 進階設定</span><span class="ms">第三人稱 · 每章 2,500 字</span></span><span class="tag">TUNE</span></button>
+      <button class="module" style="--c:var(--m3);--cs:var(--m3s)" data-stub="③ 特殊元素與規則"><span class="mi"><span class="ic">auto_awesome</span></span><span><span class="mt">③ 特殊元素與規則</span><span class="ms">輪迴 · 自訂規則 2 條</span></span><span class="tag">SPICE</span></button>
+      <button class="module" style="--c:var(--m4);--cs:var(--m4s)" data-stub="④ 人物設計"><span class="mi"><span class="ic">groups</span></span><span><span class="mt">④ 人物設計</span><span class="ms">2 位人物 · 已設定</span></span><span class="tag">CAST</span></button>
+    </div>
+    <div class="card outline" id="outline">
+      <h4><span class="ic" style="color:var(--m3)">account_tree</span>預覽大綱</h4>
+      <div class="acts">
+        <button class="btn amber" id="olGen">生成大綱</button>
+        <button class="btn" id="olOpen" disabled data-stub="大綱視窗">開啟大綱視窗</button>
+        <button class="btn" id="olClear" disabled>清除大綱</button>
+      </div>
+      <div class="pv" id="olPv">尚未生成大綱。「預計集數」請在故事設定中調整。</div>
+    </div>
+  </div>
+
+  <section class="card ms" id="draft" aria-label="創作手稿">
+    <div class="ms-head">
+      <div><span class="eyebrow">The Manuscript</span><h2>創作手稿</h2></div>
+      <div class="ms-tools">
+        <div class="seg2" role="group" aria-label="正文排版"><button id="lyH" aria-pressed="true">橫排</button><button id="lyV" aria-pressed="false">直排</button></div>
+        <button class="btn" data-stub="朗讀"><span class="ic" style="font-size:17px">volume_up</span>朗讀</button>
+        <button class="btn" id="saveBtn"><span class="ic" style="font-size:17px">bookmark_add</span>收藏</button>
+        <button class="btn" data-stub="下載（TXT／HTML）">下載</button>
+        <button class="btn" data-stub="進入閱讀">進入閱讀 ↗</button>
+      </div>
+    </div>
+    <div class="ms-body">
+      <aside class="toc">
+        <span class="eyebrow">Private Edition</span>
+        <h3 id="msTitle">未命名手稿</h3>
+        <span class="eyebrow">Contents · 章節索引</span>
+        <nav id="tocNav"></nav>
+        <p class="hint" id="tocHint">故事開始後，章節會在這裡展開。</p>
+        <div class="foot">每一個世界，從一句話開始。</div>
+      </aside>
+      <div class="sheet">
+        <div class="proof">AUTHOR’S PROOF · 正文</div>
+        <div class="genkou" id="genkou"><span class="ghost">你的下一個世界，從這張稿紙開始。</span></div>
+      </div>
+    </div>
+    <div class="ms-foot">
+      <details><summary>故事連貫性紀錄</summary><p style="margin:6px 0 0">尚未檢查：完成章節後會整理故事狀態。</p></details>
+      <div class="cnt"><span>總字數 <b id="fWords">0</b></span><span>章節數 <b id="fCh">0</b></span></div>
+    </div>
+  </section>
+
+  <div class="col">
+    <div class="card console">
+      <span class="eyebrow">Writing Desk</span>
+      <h3>創作控制台</h3>
+      <p class="cap" id="hint">設定就緒後，開始下一段故事</p>
+      <button class="go" id="go"><span class="ic">play_arrow</span><span id="goText">開始生成小說</span></button>
+      <div class="sub">
+        <button class="btn" id="cont" disabled><span class="ic" style="font-size:17px">fast_forward</span>繼續生成</button>
+        <button class="btn" id="reset"><span class="ic" style="font-size:17px">mop</span>清除結果</button>
+      </div>
+      <label class="auto"><input type="checkbox">自動生成全部章節</label>
+      <div class="stats">
+        <div class="stat s1"><span>狀態</span><b id="sState">準備生成</b></div>
+        <div class="stat s5"><span>已生成</span><b id="sWords">0 字</b></div>
+        <div class="stat s2"><span>已耗時</span><b id="sTime">0:00</b></div>
+        <div class="stat s3"><span>累計費用</span><b id="sCost">$0.0000</b></div>
+      </div>
+      <div class="prog"><span id="sCh">章節進度</span><div class="bar"><i id="sBar"></i></div></div>
+      <div class="cost">一段生成參考費用 · USD<strong>$0.0045 – $0.0155</strong><span class="ok">● 目前為離峰時段，可以開始生成。</span></div>
+    </div>
+  </div>
+</main>
+
+<div class="deskbar" id="deskbar">
+  <div class="mini"></div>
+  <div class="who"><b id="dbTitle">未命名手稿</b><span id="dbState">書桌 · 準備生成 · 0 字</span></div>
+  <button class="go" id="go2"><span class="ic">play_arrow</span><span id="go2Text">開始生成</span></button>
+  <button class="btn" id="back"><span class="ic" style="font-size:17px">keyboard_arrow_up</span>回到書桌</button>
+</div>
+
+<aside class="drawer" id="drawer" aria-label="書本詳情">
+  <button class="x" id="dx" aria-label="關閉書本詳情"><span class="ic">close</span></button>
+  <span class="eyebrow">From the shelf</span>
+  <div class="stage" id="dCover"></div>
+  <h3 id="dTitle"></h3>
+  <div class="meta" id="dMeta"></div>
+  <p class="pv" id="dPv"></p>
+  <div class="acts">
+    <button class="btn main" id="dLoad"><span class="ic" style="font-size:18px">menu_book</span>載入到書桌</button>
+    <button class="btn" data-stub="翻書閱讀">翻書閱讀</button>
+    <button class="btn" data-stub="下載">下載</button>
+    <button class="btn" data-stub="編輯書本資料">編輯</button>
+    <button class="btn del" id="dDel">刪除</button>
+  </div>
+  <div class="confirm" id="dConfirm" hidden><span>確定要從書櫃刪除這本嗎？無法復原。</span><button class="btn" id="dNo">取消</button><button class="btn del" id="dYes">刪除</button></div>
+</aside>
+
+<div class="toast" id="toast" role="status"></div>
+<div class="note">原型 · 資料為示意</div>
+
+<script>
+const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
+/* 內嵌圖示：不依賴網路字型 */
+const BOOK = '<path d="M12 6c-2-1.5-5-2-8-1.5v13c3-.5 6 0 8 1.5 2-1.5 5-2 8-1.5v-13c-3-.5-6 0-8 1.5zM12 6v13"/>';
+const IC = {
+  tune:'<path d="M4 7h9M19 7h1M4 12h3M13 12h7M4 17h11M20 17h0"/><circle cx="16" cy="7" r="2.2"/><circle cx="10" cy="12" r="2.2"/><circle cx="17.5" cy="17" r="2.2"/>',
+  edit_note:'<path d="M4 7h12M4 12h8M4 17h6M14 19l6.5-6.5 2 2L16 21h-2z"/>',
+  auto_stories:BOOK, menu_book:BOOK,
+  text_fields:'<path d="M3 7V5h12v2M9 5v14M7 19h4M14 12.5V11h7v1.5M17.5 11v8"/>',
+  light_mode:'<circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/>',
+  dark_mode:'<path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/>',
+  expand_more:'<path d="M6 9l6 6 6-6"/>', keyboard_arrow_up:'<path d="M6 15l6-6 6 6"/>',
+  bookmark_add:'<path d="M7 4h10v16l-5-3.5L7 20zM12 7.5v5M9.5 10h5"/>',
+  ios_share:'<path d="M12 15V3M8 7l4-4 4 4M7 11H5v9h14v-9h-2"/>',
+  upload_file:'<path d="M6 3h8l4 4v14H6zM14 3v4h4M12 18v-6M9.5 14.5L12 12l2.5 2.5"/>',
+  auto_awesome:'<path d="M10 4l1.8 4.7 4.7 1.8-4.7 1.8L10 17l-1.8-4.7-4.7-1.8 4.7-1.8zM18 14l.9 2.1 2.1.9-2.1.9L18 20l-.9-2.1L15 17l2.1-.9z"/>',
+  groups:'<circle cx="9" cy="8" r="3"/><circle cx="17" cy="9" r="2.3"/><path d="M3 19c0-3.3 2.7-5.5 6-5.5s6 2.200 6 5.500M16.5 13.700c2.600 0 4.500 1.700 4.500 4.300"/>',
+  account_tree:'<path d="M4 5h6v4H4zM14 4h6v4h-6zM14 15h6v4h-6zM10 7h2v10h2M12 6h2"/>',
+  volume_up:'<path d="M4 10v4h3l5 4V6l-5 4zM15.5 9a4 4 0 0 1 0 6M18 6.500a7.500 7.500 0 0 1 0 11"/>',
+  play_arrow:'<path class="f" d="M8 5v14l11-7z"/>', stop:'<path class="f" d="M7 7h10v10H7z"/>',
+  fast_forward:'<path class="f" d="M4 6v12l8-6zM13 6v12l8-6z"/>',
+  mop:'<path d="M14.500 3l-3 9M6 12.500h10.500L18 21H4.500zM9 17v4M13 17v4"/>',
+  close:'<path d="M6 6l12 12M18 6L6 18"/>',
+};
+const ico = (el, name) => { if(el) el.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${IC[name]||''}</svg>`; };
+$$('.ic').forEach(el => ico(el, el.textContent.trim()));
+let books = [
+  {t:'霜啼輪迴',c:'#1D3343',ik:'#F0C46A',w:46,h:130,words:31.2,ch:42,tag:'奇幻',d:'2026-11-18',g:'Frostcry'},
+  {t:'鯨落之城',c:'#0F4C5C',ik:'#E8DCC0',w:40,h:118,words:12.6,ch:18,tag:'科幻',d:'2026-11-02',g:'Whalefall'},
+  {t:'長夜燈',c:'#7A1F1F',ik:'#F0C46A',w:32,h:124,words:6.4,ch:9,tag:'懸疑',d:'2026-10-21',g:'Night Lamp'},
+  {t:'雨季不再來信',c:'#E9E2D0',ik:'#3A2C1A',w:36,h:110,words:8.8,ch:12,tag:'愛情',d:'2026-10-09',g:'No Letters'},
+  {t:'山鬼',c:'#2F4A36',ik:'#D8C48A',w:30,h:126,words:4.1,ch:6,tag:'志怪',d:'2026-09-27',g:'Mountain'},
+  {t:'第七個證人',c:'#22252A',ik:'#C9CED3',w:42,h:122,words:15.3,ch:21,tag:'懸疑',d:'2026-09-14',g:'The Seventh'},
+  {t:'茶與刀',c:'#8A5A2B',ik:'#FBF0DC',w:34,h:112,words:7.2,ch:10,tag:'武俠',d:'2026-08-30',g:'Tea & Blade'},
+  {t:'無人車站',c:'#4B3F72',ik:'#E6DFF5',w:38,h:120,words:9.9,ch:14,tag:'奇幻',d:'2026-08-11',g:'Empty Station'},
+  {t:'白鳥與玻璃海',c:'#C9D6DF',ik:'#1D3343',w:40,h:108,words:11.0,ch:15,tag:'童話',d:'2026-07-22',g:'Glass Sea'},
+  {t:'燼',c:'#B8720F',ik:'#1D201F',w:28,h:128,words:3.3,ch:5,tag:'短篇',d:'2026-07-05',g:'Ember'},
+  {t:'北緯三十度',c:'#1F5D54',ik:'#F0E6C8',w:36,h:116,words:10.4,ch:14,tag:'冒險',d:'2026-06-19',g:'30°N'},
+  {t:'月下行舟',c:'#101820',ik:'#F0C46A',w:44,h:126,words:22.7,ch:30,tag:'武俠',d:'2026-05-28',g:'Moonlit Boat'},
+  {t:'花信',c:'#C0436A',ik:'#FFF3E6',w:30,h:106,words:5.0,ch:7,tag:'愛情',d:'2026-05-03',g:'Bloom Letters'},
+  {t:'最後的圖書館員',c:'#5B4636',ik:'#EAD9B5',w:46,h:124,words:18.9,ch:26,tag:'科幻',d:'2026-04-12',g:'Last Librarian'},
+];
+const SAMPLE = '　　雪是在第三聲鐘響之後落下的。\n　　守燈人推開塔門，風把他手裡的火吹成一條細線。北境的夜沒有星，只有遠處冰原上一點一點亮起來的青色，像有人在很深的水底提著燈走路。\n　　他數了數，一共七盞。\n　　昨夜還是六盞。\n　　「又多了一個。」他低聲說，把這句話連同日期一起，寫進那本沒有人會讀的冊子裡。';
+const st = {view:'cover', open:false, q:'', sort:'newest', sel:null, title:'未命名手稿', text:'', gen:false, timer:null, secs:0, ch:0};
+
+const esc = s => s.replace(/[&<>"]/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[m]));
+const spine = (b,i) => `<button class="spine${st.sel===b?' pulled':''}${b.fresh?' drop':''}" data-i="${i}" style="--c:${b.c};--ik:${b.ik};--w:${b.w}px;--h:${b.h}px" title="${esc(b.t)} · ${b.words} 萬字"><span class="t">${esc(b.t)}</span></button>`;
+const cover = (b,i) => `<button class="cover${st.sel===b?' pulled':''}" data-i="${i}" style="--c:${b.c};--ik:${b.ik}"><span class="n">${b.tag} · ${b.ch} 章</span><span class="t">${esc(b.t)}</span><span class="g">${esc(b.g)}</span></button>`;
+const wip = () => `<div class="wip"><span class="wip-label"><b>案頭</b> · 寫作中</span><button class="wip-book${st.gen?' live':''}" id="wipBook" title="回到書桌上的這份手稿" style="--p:${Math.min(100, 10 + st.text.length/SAMPLE.length*80)}%"><i class="ribbon"></i><span class="t">${esc(st.title)}</span></button></div>`;
+
+function list(){
+  let a = books.filter(b => !st.q || b.t.includes(st.q) || b.tag.includes(st.q));
+  const by = {newest:(x,y)=>y.d.localeCompare(x.d), oldest:(x,y)=>x.d.localeCompare(y.d), name:(x,y)=>x.t.localeCompare(y.t,'zh-Hant'), length:(x,y)=>y.words-x.words, color:(x,y)=>x.c.localeCompare(y.c)};
+  return a.sort(by[st.sort]);
+}
+function render(){
+  const a = list(), rows = $('#rows');
+  $('#pCount').textContent = books.length;
+  $('#pWords').textContent = books.reduce((s,b)=>s+b.words,0).toFixed(1);
+  if(!st.open){
+    rows.innerHTML = `<div class="row">${wip()}${a.map(b=>spine(b,books.indexOf(b))).join('')}</div>`;
+  } else if(!a.length){
+    rows.innerHTML = `<div class="row"><p class="empty-note">找不到符合「${esc(st.q)}」的藏書</p></div>`;
+  } else {
+    const room = Math.max(320, $('#shelf').clientWidth - 64);
+    const per = {cover: Math.max(2, Math.floor((room+26)/154)), spine: Math.max(6, Math.floor(room/42))};
+    let html = '', i = 0, r = 0;
+    while(i < a.length){
+      const kind = st.view==='mixed' ? (r%2 ? 'spine':'cover') : st.view;
+      const n = Math.max(1, per[kind] - (r===0 ? (kind==='cover' ? 1 : 3) : 0)); /* 第一層留位置給案頭書 */
+      const chunk = a.slice(i, i+n); i += n;
+      html += `<div class="row${kind==='cover'?' covers':''}">${r===0?wip():''}${chunk.map(b=>(kind==='cover'?cover:spine)(b,books.indexOf(b))).join('')}</div>`;
+      r++;
+    }
+    rows.innerHTML = html;
+  }
+  books.forEach(b => delete b.fresh);
+}
+function toast(m){ const t=$('#toast'); t.textContent=m; t.classList.add('on'); clearTimeout(toast.t); toast.t=setTimeout(()=>t.classList.remove('on'),2200); }
+
+function setOpen(v){
+  st.open = v; document.body.classList.toggle('shelf-open', v); $('#shelf').classList.toggle('open', v);
+  $('#toggle').setAttribute('aria-expanded', v); $('#toggleText').textContent = v ? '收合書櫃' : '展開書櫃';
+  render(); if(v) scrollTo({top:0,behavior:'smooth'});
+}
+$('#toggle').onclick = () => setOpen(!st.open);
+$('#back').onclick = () => { closeDrawer(); setOpen(false); };
+
+$('#rows').onclick = e => {
+  if(e.target.closest('#wipBook')){ closeDrawer(); setOpen(false); $('#draft').scrollIntoView({behavior:'smooth',block:'nearest'}); return; }
+  const el = e.target.closest('[data-i]'); if(!el) return;
+  openDrawer(books[+el.dataset.i]);
+};
+function openDrawer(b){
+  st.sel = b; render();
+  $('#dCover').innerHTML = cover(b,0).replace('<button','<div').replace('</button>','</div>').replace(' pulled','');
+  $('#dTitle').textContent = b.t;
+  $('#dMeta').innerHTML = [`${b.words} 萬字`,`${b.ch} 章`,b.tag,`收藏於 ${b.d}`].map(x=>`<span>${x}</span>`).join('');
+  $('#dPv').textContent = SAMPLE.replace(/\n/g,'').trim().slice(0,76) + '……';
+  $('#dConfirm').hidden = true; $('#drawer').classList.add('on');
+}
+function closeDrawer(){ st.sel = null; $('#drawer').classList.remove('on'); render(); }
+$('#dx').onclick = closeDrawer;
+$('#dDel').onclick = () => $('#dConfirm').hidden = false;
+$('#dNo').onclick = () => $('#dConfirm').hidden = true;
+$('#dYes').onclick = () => { const t = st.sel.t; books = books.filter(b=>b!==st.sel); closeDrawer(); toast(`已從書櫃移除《${t}》`); };
+$('#dLoad').onclick = () => {
+  const b = st.sel; stop(); st.title = b.t; st.text = SAMPLE; st.ch = 1;
+  closeDrawer(); setOpen(false); paint(); toast(`《${b.t}》已放到書桌上`);
+};
+document.addEventListener('keydown', e => { if(e.key==='Escape'){ if($('#drawer').classList.contains('on')) closeDrawer(); else if(st.open) setOpen(false); } });
+
+$('#q').oninput = e => { st.q = e.target.value.trim(); render(); };
+$('#sort').onchange = e => { st.sort = e.target.value; render(); };
+$$('[data-view]').forEach(b => b.onclick = () => { st.view = b.dataset.view; $$('[data-view]').forEach(x=>x.setAttribute('aria-pressed', x===b)); render(); });
+$$('.cases [data-case]').forEach(b => b.onclick = () => { $('#shelf').dataset.case = b.dataset.case; $$('.cases [data-case]').forEach(x=>x.setAttribute('aria-pressed', x===b)); });
+const setTop = () => document.documentElement.style.setProperty('--top-h', $('.top').offsetHeight + 'px');
+addEventListener('resize', () => { setTop(); st.open && render(); });
+setTop();
+/* 往下捲 → 層板縮成矮版；回到頂端 → 恢復（上下門檻不同，避免來回抖動） */
+addEventListener('scroll', () => {
+  const on = document.body.classList.contains('scrolled');
+  if(!on && scrollY > 90) document.body.classList.add('scrolled');
+  else if(on && scrollY < 10) document.body.classList.remove('scrolled');
+}, {passive:true});
+
+/* ── 書桌：手稿與生成（模擬） ── */
+function paint(){
+  const n = st.text.replace(/\s/g,'').length;
+  $('#genkou').innerHTML = st.text ? esc(st.text) + (st.gen ? '<i class="caret"></i>' : '') : '<span class="ghost">你的下一個世界，從這張稿紙開始。</span>';
+  $('#msTitle').textContent = $('#dbTitle').textContent = st.title;
+  $('#tocNav').innerHTML = st.ch ? '<button class="on"><i>01</i>第一章　第七盞燈</button>' : '';
+  $('#tocHint').hidden = !!st.ch;
+  $('#fWords').textContent = n; $('#fCh').textContent = st.ch;
+  $('#sWords').textContent = n + ' 字'; $('#stDraft').textContent = `DRAFT · ${n} 字`; $('#stRead').textContent = `READ · ${st.ch} 章`;
+  $('#sTime').textContent = `${Math.floor(st.secs/60)}:${String(Math.floor(st.secs)%60).padStart(2,'0')}`;
+  $('#sCost').textContent = '$' + (n*0.00004).toFixed(4);
+  const pct = Math.min(100, st.text.length/SAMPLE.length*100);
+  $('#sBar').style.width = pct + '%'; $('#sCh').textContent = st.ch ? `第 1 章 · ${Math.round(pct)}%` : '章節進度';
+  const state = st.gen ? '生成中…' : st.text ? (pct>=100 ? '本段完成' : '已暫停') : '準備生成';
+  $('#sState').textContent = state; $('#dbState').textContent = `書桌 · ${state} · ${n} 字`;
+  $('#go').classList.toggle('stop', st.gen); $('#go2').classList.toggle('stop', st.gen);
+  if(paint.g !== st.gen){ paint.g = st.gen; ico($('#go .ic'), st.gen ? 'stop' : 'play_arrow'); ico($('#go2 .ic'), st.gen ? 'stop' : 'play_arrow'); }
+  $('#goText').textContent = st.gen ? '停止生成' : '開始生成小說'; $('#go2Text').textContent = st.gen ? '停止' : '開始生成';
+  $('#cont').disabled = st.gen || !st.text;
+  $('#hint').textContent = st.gen ? '正在書寫第一章…' : '設定就緒後，開始下一段故事';
+  const w = $('#wipBook'); if(w){ w.classList.toggle('live', st.gen); w.style.setProperty('--p', Math.min(100,10+pct*.8)+'%'); w.querySelector('.t').textContent = st.title; }
+}
+function start(fresh){
+  if(fresh || st.text.length >= SAMPLE.length){ st.text=''; st.secs=0; }
+  if(st.title==='未命名手稿') st.title = '第七盞燈';
+  st.gen = true; st.ch = 1;
+  st.timer = setInterval(() => {
+    st.text = SAMPLE.slice(0, st.text.length+1); st.secs += .05;
+    if(st.text.length >= SAMPLE.length){ stop(); toast('本段完成，已自動保存'); }
+    paint();
+  }, 50);
+  paint();
+}
+function stop(){ clearInterval(st.timer); st.gen = false; paint(); }
+$('#go').onclick = $('#go2').onclick = () => st.gen ? stop() : start(true);
+$('#cont').onclick = () => start(false);
+$('#reset').onclick = () => { stop(); st.text=''; st.ch=0; st.secs=0; st.title='未命名手稿'; paint(); render(); toast('已清除結果'); };
+function save(){
+  if(!st.text){ toast('稿紙還是空的，先寫一點再收藏'); return; }
+  const pal = [['#3B2F5C','#F0C46A'],['#1D3343','#F0C46A'],['#5C1F2B','#F3E0C0']][books.length%3];
+  books.unshift({t:st.title,c:pal[0],ik:pal[1],w:36,h:122,words:+(st.text.length/10000).toFixed(2),ch:st.ch,tag:'新作',d:'2026-12-02',g:'New Volume',fresh:true});
+  render(); toast(`《${st.title}》已收進書櫃`);
+}
+$('#saveBtn').onclick = $('#saveBtn2').onclick = save;
+$('#lyH').onclick = () => { $('#genkou').classList.remove('vertical'); $('#lyH').setAttribute('aria-pressed',true); $('#lyV').setAttribute('aria-pressed',false); };
+$('#lyV').onclick = () => { $('#genkou').classList.add('vertical'); $('#lyV').setAttribute('aria-pressed',true); $('#lyH').setAttribute('aria-pressed',false); };
+
+$('#olGen').onclick = () => { $('#olPv').innerHTML = '<b>第一集　第七盞燈</b><br>守燈人發現冰原上的燈每夜多一盞；每一盞，都是一個重來的人。<br><b>第二集　霜啼</b><br>他認出其中一盞是自己。'; $('#olOpen').disabled = $('#olClear').disabled = false; $('#stOutline').textContent = 'OUTLINE · 2 集'; toast('大綱已生成（示意）'); };
+$('#olClear').onclick = () => { $('#olPv').textContent = '尚未生成大綱。「預計集數」請在故事設定中調整。'; $('#olOpen').disabled = $('#olClear').disabled = true; $('#stOutline').textContent = 'OUTLINE · 未生成'; };
+document.addEventListener('click', e => { const s = e.target.closest('[data-stub]'); if(s && !s.disabled) toast(`這裡會開啟原本的「${s.dataset.stub}」，內容不變`); });
+$$('.step').forEach(b => b.onclick = () => { setOpen(false); const id = {setup:'#setup',outline:'#outline',draft:'#draft',read:'#draft'}[b.dataset.go]; $(id).scrollIntoView({behavior:'smooth',block:'center'}); });
+$('#lamp').onclick = () => { const d = document.documentElement; d.dataset.theme = d.dataset.theme==='dark' ? 'light':'dark'; ico($('#lamp .ic'), d.dataset.theme==='dark' ? 'dark_mode':'light_mode'); };
+
+render(); paint();
+</script>
+</body>
+</html>

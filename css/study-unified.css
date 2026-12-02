@@ -1,0 +1,210 @@
+/* ============================================================
+   書房合一：藏書層板 ＋ 三欄書桌
+   載入順序在 studio-b.css 之後。只改排列與呈現，不動任何流程。
+   1. 藏書層板（書櫃的常駐形態，捲動後縮成矮版釘在頂端）
+   2. 書櫃展開：接在頁首下方、底部留一條書桌列
+   3. 寬螢幕三欄：設定｜手稿｜創作控制台
+   ============================================================ */
+
+/* ---------- 1. 藏書層板 ---------- */
+body.studio-b .study-shelf-slot { position: relative; margin: 0; }
+body.studio-b .study-shelf {
+  --back: #2B1D15; --grain: rgba(255,255,255,.03); --plank: linear-gradient(#80583A, #5A3A24); --edge: #3D2716;
+  --stext: #F3E9D6; --smut: #B9A58A; --plate: #C9A65D;
+  position: relative; isolation: isolate; box-sizing: border-box;
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: end; column-gap: 22px;
+  padding: 14px 0 17px; color: var(--stext); font-family: var(--sb-sans);
+}
+body.studio-b .study-shelf[data-case="oak"] { --back: #EFE6D4; --grain: rgba(120,80,30,.05); --plank: linear-gradient(#DDBE8F, #C29862); --edge: #A97E48; --stext: #3B2A16; --smut: #7A6648; --plate: #6B4A22; }
+body.studio-b .study-shelf[data-case="iron"] { --back: #3B3C3F; --plank: linear-gradient(#2A2B2E, #141517); --edge: #09090A; --stext: #ECEDEE; --smut: #A9ADB1; --plate: #E8C547; }
+body.studio-b .study-shelf[data-case="classic"] { --back: #1F3A2F; --plank: linear-gradient(#7A3220, #4B1B10); --edge: #2E0F08; --stext: #F2E3C8; --smut: #B7C2AE; --plate: #E9C98A; }
+body.studio-b .study-shelf[data-case="white"] { --back: #F4F3EE; --grain: transparent; --plank: linear-gradient(#FFFFFF, #ECEBE6); --edge: #D8D6CE; --stext: #1D201F; --smut: #626864; --plate: #1D201F; }
+/* 背板與層板往兩側出血到視窗邊（body 已 overflow-x: hidden） */
+body.studio-b .study-shelf::before {
+  content: ""; position: absolute; top: 0; bottom: 0; left: -100vw; right: -100vw; z-index: -1;
+  background: repeating-linear-gradient(90deg, var(--grain) 0 2px, transparent 2px 38px), linear-gradient(180deg, rgba(0,0,0,.28), transparent 36%), var(--back);
+}
+body.studio-b .study-shelf::after {
+  content: ""; position: absolute; left: -100vw; right: -100vw; bottom: 0; height: 13px; z-index: 1;
+  background: var(--plank); border-bottom: 4px solid var(--edge); box-shadow: 0 10px 14px -6px rgba(0,0,0,.4); pointer-events: none;
+}
+
+body.studio-b .study-shelf__plate { display: grid; gap: 2px; align-self: center; padding-bottom: 10px; min-width: 0; }
+body.studio-b .study-shelf__eyebrow { font: 500 10px var(--sb-mono); letter-spacing: .22em; color: var(--smut); white-space: nowrap; }
+body.studio-b .study-shelf__title { font: 900 20px/1.3 var(--sb-serif); letter-spacing: .08em; color: var(--stext); white-space: nowrap; }
+body.studio-b .study-shelf__stats { font: 400 11px var(--sb-mono); color: var(--smut); white-space: nowrap; }
+body.studio-b .study-shelf__stats b { color: var(--plate); font-weight: 500; }
+
+body.studio-b .study-shelf__row { display: flex; align-items: flex-end; height: 150px; min-width: 0; transition: height .22s ease; }
+body.studio-b .study-shelf__spines {
+  display: flex; align-items: flex-end; gap: 3px; flex: 1 1 auto; min-width: 0; height: 100%;
+  overflow-x: auto; overflow-y: hidden; scrollbar-width: none; padding: 0 4px; overscroll-behavior-x: contain;
+}
+body.studio-b .study-shelf__spines::-webkit-scrollbar { display: none; }
+body.studio-b .study-shelf__empty { margin: 0 0 30px 6px; font: 400 13px var(--sb-serif); color: var(--smut); white-space: nowrap; }
+body.studio-b .study-shelf__more {
+  flex: none; align-self: flex-end; margin: 0 0 6px 8px; min-width: 44px; height: 44px; border-radius: 999px; cursor: pointer;
+  border: 1px dashed color-mix(in srgb, var(--plate) 60%, transparent); background: none; color: var(--stext); font: 500 12px var(--sb-mono);
+}
+
+/* 書脊 */
+body.studio-b .study-spine {
+  --c: #1D3343; --ik: #F0C46A; --ac: #F0C46A;
+  flex: none; width: var(--w, 36px); height: var(--h, 120px); margin: 0; padding: 14px 0 12px; border: 0; cursor: pointer; position: relative;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; box-sizing: border-box;
+  background: linear-gradient(90deg, rgba(0,0,0,.32), rgba(255,255,255,.1) 18%, transparent 42%, rgba(0,0,0,.26)), var(--c); color: var(--ik);
+  border-radius: 2px 2px 0 0; box-shadow: inset 0 -3px 0 rgba(0,0,0,.25);
+  transition: transform .26s cubic-bezier(.2,.8,.2,1), height .22s ease, box-shadow .26s;
+}
+body.studio-b .study-spine::before, body.studio-b .study-spine::after { content: ""; position: absolute; left: 5px; right: 5px; height: 1px; background: var(--ac); opacity: .6; }
+body.studio-b .study-spine::before { top: 8px; box-shadow: 0 3px 0 var(--ac); }
+body.studio-b .study-spine::after { bottom: 9px; }
+body.studio-b .study-spine__t { writing-mode: vertical-rl; font-family: var(--sb-serif); font-weight: 700; letter-spacing: .12em; line-height: 1.1; white-space: nowrap; overflow: hidden; flex: 0 1 auto; min-height: 0; }
+body.studio-b .study-spine__v { writing-mode: vertical-rl; font: 400 9px/1 var(--sb-sans); opacity: .85; flex: none; white-space: nowrap; }
+body.studio-b .study-spine:hover, body.studio-b .study-spine:focus-visible { transform: translateY(-9px); box-shadow: inset 0 -3px 0 rgba(0,0,0,.25), 0 12px 14px -6px rgba(0,0,0,.55); }
+body.studio-b .study-spine:focus-visible, body.studio-b .study-wip__book:focus-visible, body.studio-b .study-shelf__open:focus-visible, body.studio-b .study-shelf__more:focus-visible { outline: 2px solid var(--sb-gold); outline-offset: 2px; }
+
+/* 案頭書：正在寫的那一份，永遠抽出一半 */
+body.studio-b .study-wip {
+  flex: none; display: flex; align-items: flex-end; gap: 10px; height: 100%; margin-right: 12px; padding-right: 14px;
+  border-right: 1px dashed color-mix(in srgb, var(--stext) 26%, transparent);
+}
+body.studio-b .study-wip__label { writing-mode: vertical-rl; font: 400 10px var(--sb-mono); letter-spacing: .24em; color: var(--smut); padding-bottom: 20px; white-space: nowrap; }
+body.studio-b .study-wip__label b { color: var(--plate); font-weight: 500; }
+body.studio-b .study-wip__book {
+  width: 50px; height: 132px; margin: 0; padding: 0; border: 0; border-top: 3px solid var(--sb-grid); border-radius: 2px 2px 0 0; cursor: pointer; position: relative;
+  display: flex; align-items: center; justify-content: center; box-sizing: border-box;
+  background: linear-gradient(90deg, rgba(0,0,0,.14), transparent 30%, rgba(0,0,0,.1)), #FFFDF6; color: #1D201F;
+  transform: translateY(-12px); box-shadow: 0 14px 16px -6px rgba(0,0,0,.55);
+  transition: transform .26s cubic-bezier(.2,.8,.2,1), height .22s ease, width .22s ease;
+}
+body.studio-b .study-wip__book:hover { transform: translateY(-18px); }
+body.studio-b .study-wip__title { writing-mode: vertical-rl; font: 700 13.5px/1.1 var(--sb-serif); letter-spacing: .16em; max-height: 94px; overflow: hidden; white-space: nowrap; }
+body.studio-b .study-wip__ribbon {
+  position: absolute; top: -3px; right: 8px; width: 7px; height: var(--p, 12%); min-height: 14px; max-height: 118px; background: #B5383A;
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% calc(100% - 5px), 0 100%); transition: height .4s ease;
+}
+body.studio-b .study-wip__book.is-live { animation: study-glow 1.6s ease-in-out infinite; }
+@keyframes study-glow { 50% { box-shadow: 0 14px 16px -6px rgba(0,0,0,.55), 0 0 22px 2px rgba(240,196,106,.8); } }
+
+body.studio-b .study-shelf__open {
+  align-self: center; margin: 0 0 10px; display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 14px 0 16px; cursor: pointer;
+  border-radius: 999px; border: 1px solid color-mix(in srgb, var(--plate) 58%, transparent); background: none; color: var(--stext);
+  font: 500 13px var(--sb-sans); white-space: nowrap; position: relative; z-index: 2;
+}
+body.studio-b .study-shelf__open:hover { background: color-mix(in srgb, var(--plate) 18%, transparent); }
+
+/* 置頂：捲過之後縮成矮版，釘在視窗頂端跟著頁面走 */
+body.studio-b.study-pinned .study-shelf {
+  position: fixed; top: 0; left: 0; right: 0; z-index: 58;
+  padding: 8px var(--study-inset-r, 20px) 17px var(--study-inset-l, 20px);
+  animation: study-pin .22s ease-out;
+}
+@keyframes study-pin { from { transform: translateY(-14px); opacity: .6; } }
+body.studio-b.study-pinned .study-shelf::before, body.studio-b.study-pinned .study-shelf::after { left: 0; right: 0; }
+body.studio-b.study-pinned .study-shelf::after { box-shadow: 0 14px 22px -10px rgba(0,0,0,.5); }
+body.studio-b.study-pinned .study-shelf__row { height: 74px; }
+body.studio-b.study-pinned .study-spine { height: calc(var(--h) * .56); padding: 5px 0; }
+body.studio-b.study-pinned .study-spine::before, body.studio-b.study-pinned .study-spine::after, body.studio-b.study-pinned .study-spine__v { display: none; }
+body.studio-b.study-pinned .study-spine__t { font-size: 10.5px !important; letter-spacing: .04em; }
+body.studio-b.study-pinned .study-wip__book { height: 70px; width: 42px; transform: translateY(-5px); }
+body.studio-b.study-pinned .study-wip__title { font-size: 11.5px; letter-spacing: .04em; max-height: 54px; }
+body.studio-b.study-pinned .study-wip__label { font-size: 0; padding-bottom: 6px; }
+body.studio-b.study-pinned .study-wip__label b { font-size: 10px; }
+body.studio-b.study-pinned .study-shelf__plate { padding-bottom: 4px; }
+body.studio-b.study-pinned .study-shelf__eyebrow, body.studio-b.study-pinned .study-shelf__stats { display: none; }
+body.studio-b.study-pinned .study-shelf__title { font-size: 16px; }
+body.studio-b.study-pinned .study-shelf__open { margin-bottom: 4px; }
+/* 書櫃或其他全螢幕層開著時，矮版讓位 */
+body.studio-b.library-open .study-shelf, body.studio-b.reader-open .study-shelf { animation: none; }
+
+/* ---------- 2. 書櫃展開：接在頁首下方，底部留書桌列 ---------- */
+body.studio-b .study-deskbar { display: none; }
+body.studio-b.shelf-peek #bookshelfModal { background: none !important; pointer-events: none; }
+body.studio-b.shelf-peek #bookshelfModal .bookshelf-content, body.studio-b.shelf-peek #bookshelfModal .study-deskbar { visibility: hidden; }
+body.studio-b.shelf-peek #bookshelfModal #bookDetail { pointer-events: auto; }
+
+@media (min-width: 761px) {
+  body.studio-b.study-library #bookshelfModal { top: var(--study-modal-top, 0px); }
+  body.studio-b.study-library #bookshelfModal.open { animation: study-unfold .34s cubic-bezier(.2,.8,.2,1); }
+  body.studio-b.study-library #bookshelfModal .bookshelf-content { flex: 1 1 0; height: auto; min-height: 0; }
+  body.studio-b #bookshelfModal .study-deskbar {
+    flex: none; display: flex; align-items: center; gap: 16px; padding: 10px max(20px, calc((100% - 1520px) / 2)); position: relative; z-index: 3;
+    background: var(--sb-sf); color: var(--sb-ink); border-top: 1px solid var(--sb-line); box-shadow: 0 -12px 28px -14px rgba(0,0,0,.45);
+  }
+  body.studio-b .study-deskbar__sheet { flex: none; width: 32px; height: 42px; border-radius: 2px; background: var(--sb-paper); border: 1px solid var(--sb-grid); border-top-width: 3px; }
+  body.studio-b .study-deskbar__who { flex: 1 1 auto; min-width: 0; display: grid; gap: 1px; }
+  body.studio-b .study-deskbar__who b { font: 700 15px/1.35 var(--sb-serif); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  body.studio-b .study-deskbar__who span { font: 400 11.5px var(--sb-mono); color: var(--sb-mut); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  body.studio-b .study-deskbar__go, body.studio-b .study-deskbar__back {
+    flex: none; min-height: 44px; padding: 0 18px; border-radius: 10px; cursor: pointer; font: 500 13.5px var(--sb-sans);
+    display: inline-flex; align-items: center; gap: 6px; white-space: nowrap;
+  }
+  body.studio-b .study-deskbar__go { background: var(--sb-m5); border: 1px solid var(--sb-m5); color: var(--sb-on); font-weight: 700; }
+  body.studio-b .study-deskbar__go.is-stop { background: var(--sb-sf); color: #A8322B; border-color: currentColor; }
+  body.studio-b .study-deskbar__go:disabled { opacity: .45; cursor: not-allowed; }
+  body.studio-b .study-deskbar__back { background: var(--sb-sf); border: 1px solid var(--sb-line); color: var(--sb-ink); }
+  body.studio-b .study-deskbar__back:hover { border-color: var(--sb-mut); }
+  body.studio-b .study-deskbar__go:focus-visible, body.studio-b .study-deskbar__back:focus-visible { outline: 2px solid var(--sb-gold); outline-offset: 2px; }
+}
+@keyframes study-unfold { from { clip-path: inset(0 0 72% 0); } to { clip-path: inset(0 0 0 0); } }
+
+/* ---------- 3. 寬螢幕三欄：設定｜手稿｜創作控制台 ---------- */
+@media (min-width: 1280px) {
+  body.studio-b .container {
+    width: min(100%, 1440px); max-width: 1440px; display: grid; grid-template-columns: 272px minmax(0, 1fr) 304px; column-gap: 18px;
+    grid-template-rows: auto auto auto auto auto auto 1fr; align-items: start;
+  }
+  body.studio-b .container > header, body.studio-b .container > .study-shelf-slot { grid-column: 1 / -1; }
+  body.studio-b .container > .study-shelf-slot { margin-bottom: 20px; }
+  body.studio-b .container > #stepDraft { grid-column: 1 / -1; grid-row: 3; }
+  /* 攤平外層，讓設定卡、大綱、控制台各自進欄位 */
+  body.studio-b .container .desk-scene, body.studio-b #stepSetup.editorial-console { display: contents; }
+  body.studio-b #stepSetup > .workspace-setup-launchers { grid-column: 1; grid-row: 4; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  body.studio-b #stepSetup > .workspace-config-summary { grid-column: 1; grid-row: 5; grid-template-columns: minmax(0, 1fr); margin-top: 12px; }
+  body.studio-b #stepSetup > .editorial-workspace { grid-column: 1; grid-row: 6; margin-top: 12px; min-width: 0; }
+  body.studio-b #stepSetup > .primary-actions { grid-column: 3; grid-row: 4 / -1; min-width: 0; }
+  body.studio-b .container > #readingScene { grid-column: 2; grid-row: 4 / -1; margin-top: 0; min-width: 0; }
+
+  /* 設定卡：直排時改成緊湊的一列一卡 */
+  body.studio-b #stepSetup .editorial-module { min-height: 0; padding: 11px 12px; }
+  body.studio-b #stepSetup .editorial-module .wsl-sub { -webkit-line-clamp: 2; }
+
+  /* 創作控制台：進右欄後改成直向堆疊 */
+  body.studio-b #stepSetup .primary-actions { padding: 16px; gap: 8px; align-self: start; align-content: flex-start; height: auto; min-height: 0; }
+  body.studio-b #stepSetup > .workspace-setup-launchers, body.studio-b #stepSetup > .workspace-config-summary,
+  body.studio-b #stepSetup > .editorial-workspace, body.studio-b .container > #readingScene { align-self: start; }
+  body.studio-b #stepSetup .generation-console-heading { flex-direction: column; align-items: flex-start; gap: 2px; margin-bottom: 6px; }
+  body.studio-b #stepSetup .primary-action-btn { justify-content: center; }
+  body.studio-b #stepSetup .primary-action-btn.primary-generate { flex: 1 0 100%; min-height: 48px; }
+  body.studio-b #stepSetup .primary-action-btn.primary-continue,
+  body.studio-b #stepSetup .primary-action-btn.primary-reset { flex: 1 1 0; min-width: 0; margin-left: 0; padding: 10px 8px; white-space: nowrap; }
+  body.studio-b #stepSetup .primary-action-btn.primary-reset { border-color: var(--sb-line); }
+  body.studio-b #stepSetup .sb-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+
+  /* 手稿：章節索引收窄，把寬度讓給稿紙 */
+  body.studio-b #readingScene .manuscript-workspace { grid-template-columns: 172px minmax(0, 1fr); }
+  body.studio-b #readingScene .manuscript-sidebar { padding: 22px 14px 18px; }
+
+  /* 捲動定位時，別被釘住的層板蓋到 */
+  body.studio-b #readingScene, body.studio-b #stepDraft, body.studio-b .workspace-setup-launchers, body.studio-b #primaryActions { scroll-margin-top: 116px; }
+}
+
+/* ---------- 手機：層板矮一點，不釘住（把閱讀空間留給手稿） ---------- */
+@media (max-width: 760px) {
+  body.studio-b .study-shelf { column-gap: 10px; padding-top: 10px; }
+  body.studio-b .study-shelf__eyebrow, body.studio-b .study-shelf__stats, body.studio-b .study-shelf__open-label { display: none; }
+  body.studio-b .study-shelf__title { writing-mode: vertical-rl; font-size: 15px; letter-spacing: .14em; }
+  body.studio-b .study-shelf__plate { padding-bottom: 14px; }
+  body.studio-b .study-shelf__row { height: 118px; }
+  body.studio-b .study-spine { height: calc(var(--h) * .8); }
+  body.studio-b .study-wip { margin-right: 8px; padding-right: 10px; gap: 6px; }
+  body.studio-b .study-wip__book { height: 104px; width: 44px; transform: translateY(-8px); }
+  body.studio-b .study-wip__title { max-height: 72px; font-size: 12.5px; }
+  body.studio-b .study-shelf__open { width: 44px; padding: 0; justify-content: center; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body.studio-b .study-shelf, body.studio-b .study-spine, body.studio-b .study-wip__book, body.studio-b .study-shelf__row,
+  body.studio-b.study-library #bookshelfModal.open { animation: none !important; transition: none !important; }
+}

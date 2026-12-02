@@ -51,6 +51,7 @@
       <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..24,300..500,0,0&display=block" />
     </noscript>
     <link rel="stylesheet" href="css/studio-b.css" />
+    <link rel="stylesheet" href="css/study-unified.css" />
   </head>
   <body class="studio-b">
     <!-- 離線狀態提示 -->
@@ -267,6 +268,30 @@
         </div>
 
       </header>
+
+      <!-- ==================== 藏書層板：書櫃的常駐形態（展開＝原本的書櫃） ==================== -->
+      <div id="studyShelfSlot" class="study-shelf-slot">
+        <section id="studyShelf" class="study-shelf" data-case="walnut" aria-label="我的藏書">
+          <div class="study-shelf__plate">
+            <span class="study-shelf__eyebrow">THE PRIVATE LIBRARY</span>
+            <strong class="study-shelf__title">我的藏書</strong>
+            <span id="studyShelfStats" class="study-shelf__stats"></span>
+          </div>
+          <div class="study-shelf__row">
+            <div class="study-wip">
+              <span class="study-wip__label" aria-hidden="true"><b>案頭</b> · 寫作中</span>
+              <button type="button" id="studyWipBook" class="study-wip__book" title="回到書桌上的這份手稿">
+                <i class="study-wip__ribbon" aria-hidden="true"></i>
+                <span id="studyWipTitle" class="study-wip__title">未命名手稿</span>
+              </button>
+            </div>
+            <div id="studyShelfSpines" class="study-shelf__spines" role="list" aria-label="藏書書脊"></div>
+          </div>
+          <button type="button" id="studyShelfOpen" class="study-shelf__open" aria-haspopup="dialog" aria-controls="bookshelfModal">
+            <span class="study-shelf__open-label">展開書櫃</span><span class="sb-ic" aria-hidden="true">expand_more</span>
+          </button>
+        </section>
+      </div>
 
       <!-- ==================== 創作區：書桌場景 ==================== -->
       <div class="desk-scene">
@@ -724,6 +749,17 @@
               <p class="hint">生成或載入小說後，點 💾 把它收藏進書櫃</p>
             </div>
           </div>
+        </div>
+
+        <!-- 書桌列：書櫃展開時，書桌縮成這一條 -->
+        <div id="studyDeskbar" class="study-deskbar" role="group" aria-label="書桌上的手稿">
+          <span class="study-deskbar__sheet" aria-hidden="true"></span>
+          <div class="study-deskbar__who">
+            <b id="studyDeskTitle">未命名手稿</b>
+            <span id="studyDeskState">書桌 · 準備生成 · 0 字</span>
+          </div>
+          <button type="button" id="studyDeskGo" class="study-deskbar__go">開始生成</button>
+          <button type="button" id="studyDeskBack" class="study-deskbar__back"><span class="sb-ic" aria-hidden="true">keyboard_arrow_up</span>回到書桌</button>
         </div>
 
         <!-- 書本詳情 -->
@@ -1290,5 +1326,6 @@
     <script defer src="js/book-design.js"></script>
     <script defer src="js/manuscript-workspace.js"></script>
     <script defer src="js/app.js"></script>
+    <script defer src="js/study-shelf.js"></script>
   </body>
 </html>

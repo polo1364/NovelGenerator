@@ -7,7 +7,7 @@
    - /api/* 與 /reader/* 不走 SW
    ============================================================ */
 
-const CACHE_VERSION = 'v133';
+const CACHE_VERSION = 'v134';
 const CACHE_NAME = `novel-workshop-${CACHE_VERSION}`;
 
 const APP_SHELL = [
@@ -21,6 +21,7 @@ const APP_SHELL = [
   './css/manuscript-workspace.css',
   './css/mobile-touch.css',
   './css/studio-b.css',
+  './css/study-unified.css',
   './js/manuscript-workspace.js',
   './assets/moon.webp',
   './assets/sakura.webp',
@@ -29,6 +30,7 @@ const APP_SHELL = [
   './js/generation-planning.js',
   './js/character-design.js',
   './js/app.js',
+  './js/study-shelf.js',
   './js/edge-tts-speech.js',
   './js/tts-polyphone-hints.js',
   './manifest.webmanifest',
